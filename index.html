@@ -2406,10 +2406,12 @@ function renderDefinicoes(wrap){
     </div>
     <div class="card" id="teamCard" style="margin-top:12px;"></div>
     <div class="card" id="bdayCard" style="margin-top:12px;"></div>
+    <div class="card" id="backupCard" style="margin-top:12px;"></div>
   `;
   document.getElementById('defSave').onclick = saveDefinicoes;
   paintTeamCard();
   paintBdayCard();
+  paintBackupCard();
 }
 
 /* cartão "Acessos da equipa": a conta principal cria e gere os acessos dos outros diretores */
@@ -2555,6 +2557,127 @@ function paintBdayCard(){
   });
   const nb = document.getElementById('bdayNotifBtn');
   if(nb) nb.onclick = async ()=>{ try{ await Notification.requestPermission(); }catch(e){} paintBdayCard(); };
+}
+
+
+/* ---------- Cópias de segurança por tema (guardadas no telemóvel/computador) ---------- */
+const BACKUP_THEMES = [
+  {key:'players',       label:'Atletas',       icon:'👤', file:'Atletas'},
+  {key:'trainings',     label:'Presenças',     icon:'✅', file:'Presencas'},
+  {key:'games',         label:'Jogos',         icon:'⚽', file:'Jogos'},
+  {key:'mensalidades',  label:'Mensalidades',  icon:'💶', file:'Mensalidades'},
+  {key:'convocatorias', label:'Convocados',    icon:'📣', file:'Convocados'}
+];
+function backupStamp(){ return todayISO(); }
+function backupFileName(t, ext){
+  const team = String(currentUser.owner || currentUser.username || 'UDB').replace(/[^A-Za-z0-9]+/g,'_');
+  return 'UDB_' + team + '_' + t.file + '_' + backupStamp() + '.' + ext;
+}
+function csvCell(v){
+  if(v === undefined || v === null) return '';
+  const s = String(v);
+  return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+}
+function csvFromRows(rows){ return '﻿' + rows.map(r=>r.map(csvCell).join(';')).join('\r\n'); }
+function playerNameById(id){ const p = userData.players.find(x=>x.id===id); return p ? p.name : ''; }
+function namesFromMap(map){ return Object.keys(map||{}).filter(id=>map[id]).map(playerNameById).filter(Boolean).join(', '); }
+function backupRowsFor(key){
+  const D = userData;
+  if(key==='players'){
+    return [['Nome','Número','Data de nascimento']].concat(D.players.map(p=>[p.name,p.number||'',p.birth||'']));
+  }
+  if(key==='trainings'){
+    const sorted = D.trainings.slice().sort((a,b)=> a.date<b.date?-1:1);
+    const rows = [['Data','Presentes (n.º)','Presentes','Ausentes']];
+    sorted.forEach(t=>{
+      const att = t.attendance||{};
+      const pres = D.players.filter(p=>att[p.id]).map(p=>p.name);
+      const aus = D.players.filter(p=>!att[p.id]).map(p=>p.name);
+      rows.push([t.date, pres.length, pres.join(', '), aus.join(', ')]);
+    });
+    return rows;
+  }
+  if(key==='games'){
+    const rows = [['Data','Adversário','Casa/Fora','Resultado (nós-eles)','Convocados','Golos']];
+    D.games.slice().sort((a,b)=> a.date<b.date?-1:1).forEach(g=>{
+      const goals = Object.keys(g.goals||{}).filter(id=>g.goals[id]>0).map(id=>playerNameById(id)+' ('+g.goals[id]+')').join(', ');
+      rows.push([g.date,g.opponent,g.home?'Casa':'Fora',(g.scoreUs!==''||g.scoreThem!=='')?(g.scoreUs+'-'+g.scoreThem):'',namesFromMap(g.calledUp),goals]);
+    });
+    return rows;
+  }
+  if(key==='mensalidades'){
+    return [['Data','Atleta','Valor']].concat(D.mensalidades.slice().sort((a,b)=>a.ts-b.ts).map(m=>[m.date,playerNameById(m.playerId),m.amount]));
+  }
+  return [['Data do jogo','Escalão','Adversário','Local','Concentração','Hora do jogo','Capitão','Sub-capitão','Convocados']].concat(
+    D.convocatorias.map(c=>[c.date,c.escalao,c.opponent,c.place,c.meet,c.time,playerNameById(c.captain)||c.captain||'',playerNameById(c.vice)||c.vice||'',namesFromMap(c.called)]));
+}
+function backupFilesFor(key, kind){
+  const t = BACKUP_THEMES.find(x=>x.key===key);
+  if(kind==='excel'){
+    return {name: backupFileName(t,'csv'), blob: new Blob([csvFromRows(backupRowsFor(key))], {type:'text/csv;charset=utf-8'})};
+  }
+  const payload = {udb:1, tema:key, criado:new Date().toISOString(), equipa:(currentUser.owner||currentUser.username), items:userData[key]};
+  if(key!=='players') payload.atletas = userData.players.map(p=>({id:p.id,name:p.name}));
+  return {name: backupFileName(t,'json'), blob: new Blob([JSON.stringify(payload,null,1)], {type:'application/json'})};
+}
+async function deliverBackupFiles(list){
+  const files = (typeof File!=='undefined') ? list.map(f=>new File([f.blob], f.name, {type:f.blob.type})) : [];
+  if(files.length && navigator.canShare && navigator.canShare({files})){
+    try{ await navigator.share({files, title:'Cópia de segurança UDB'}); return; }
+    catch(e){ if(e && e.name==='AbortError') return; }
+  }
+  list.forEach((f,i)=> setTimeout(()=>fallbackDownloadBlob(f.blob, f.name), i*400));
+  showToast(list.length>1 ? 'Ficheiros guardados no aparelho' : 'Ficheiro guardado no aparelho');
+}
+function restoreBackupFromText(txt){
+  let d; try{ d = JSON.parse(txt); }catch(e){ throw new Error('Ficheiro inválido'); }
+  if(!d || d.udb!==1 || !Array.isArray(d.items) || !BACKUP_THEMES.some(t=>t.key===d.tema)) throw new Error('Este ficheiro não é uma cópia da app');
+  const have = new Set(userData[d.tema].map(x=>x.id));
+  let added = 0;
+  d.items.forEach(it=>{ if(it && it.id && !have.has(it.id)){ userData[d.tema].push(it); have.add(it.id); added++; } });
+  return {tema:d.tema, added, total:d.items.length};
+}
+function paintBackupCard(){
+  const box = document.getElementById('backupCard');
+  if(!box) return;
+  const rows = BACKUP_THEMES.map(t=>`
+    <div class="card-row" style="align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,0.06);">
+      <div class="card-body"><div class="card-title" style="font-size:15px;">${t.icon} ${t.label}</div>
+        <div class="card-sub">${userData[t.key].length} registo${userData[t.key].length===1?'':'s'}</div></div>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="ghost-btn" data-bk="${t.key}" data-kind="excel">Excel</button>
+        <button type="button" class="ghost-btn" data-bk="${t.key}" data-kind="json">Cópia</button>
+      </div>
+    </div>`).join('');
+  box.innerHTML = `
+    <div class="card-title">💾 Cópias de segurança</div>
+    <div class="card-sub" style="margin-bottom:8px;">Guarda uma cópia fora da Google Drive: no telemóvel, no computador, no WhatsApp ou no email. “Excel” abre numa folha de cálculo; “Cópia” serve para restaurar na app.</div>
+    ${rows}
+    <div class="stack" style="margin-top:12px;">
+      <button type="button" class="btn btn-primary" id="bkAll">Guardar tudo (cópias para restauro)</button>
+      <button type="button" class="btn btn-ghost" id="bkAllX">Guardar tudo em Excel</button>
+      <button type="button" class="btn btn-ghost" id="bkRestore">Restaurar de um ficheiro de cópia</button>
+      <input type="file" id="bkFile" accept=".json,application/json" style="display:none;">
+    </div>`;
+  box.querySelectorAll('[data-bk]').forEach(b=> b.onclick = ()=> deliverBackupFiles([backupFilesFor(b.dataset.bk, b.dataset.kind)]));
+  document.getElementById('bkAll').onclick = ()=> deliverBackupFiles(BACKUP_THEMES.map(t=>backupFilesFor(t.key,'json')));
+  document.getElementById('bkAllX').onclick = ()=> deliverBackupFiles(BACKUP_THEMES.map(t=>backupFilesFor(t.key,'excel')));
+  const inp = document.getElementById('bkFile');
+  document.getElementById('bkRestore').onclick = ()=> inp.click();
+  inp.onchange = ()=>{
+    const f = inp.files && inp.files[0]; if(!f) return;
+    const r = new FileReader();
+    r.onload = async ()=>{
+      try{
+        const res = restoreBackupFromText(String(r.result));
+        await saveUserData();
+        showToast(res.added ? res.added+' registo(s) restaurado(s)' : 'Nada a restaurar: já estava tudo na app');
+        paintBackupCard();
+      }catch(e){ showToast(e.message || 'Falha ao restaurar', true); }
+      inp.value='';
+    };
+    r.readAsText(f);
+  };
 }
 
 async function saveDefinicoes(){
