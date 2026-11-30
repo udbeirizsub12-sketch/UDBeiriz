@@ -1163,7 +1163,7 @@ function weekCardHtml(){
         <button type="button" class="icon-btn" id="wkNext" aria-label="Semana seguinte">›</button>
       </div>
       <div class="card-sub">${sub}</div>
-      <button type="button" class="btn btn-primary" id="wkOpen" ${N ? '' : 'disabled'}>Ver / partilhar resumo (PDF)</button>
+      <button type="button" class="btn btn-primary" id="wkOpen" ${N ? '' : 'disabled'}>Juntar os treinos da semana num PDF</button>
     </div>`;
 }
 function wireWeekCard(wrap){
@@ -1296,10 +1296,10 @@ function checkFridaySummaryOnOpen(){
   try{ if(localStorage.getItem(key) === today) return; localStorage.setItem(key, today); }catch(e){}
   const N = sum.sessions.length, k = sum.all.length;
   openSheetRaw(`
-    <h2>📋 Sexta-feira: resumo da semana</h2>
-    <p style="color:var(--muted);font-size:14px;line-height:1.55;margin-top:-6px;">${N} treino${N===1?'':'s'} registado${N===1?'':'s'} esta semana. <b>${k}</b> jogador${k===1?'':'es'} participaram em ${N===1?'todos':'todos os treinos'}.</p>
+    <h2>📋 Sexta-feira: juntar os treinos da semana?</h2>
+    <p style="color:var(--muted);font-size:14px;line-height:1.55;margin-top:-6px;">${N} treino${N===1?'':'s'} registado${N===1?'':'s'} esta semana. <b>${k}</b> jogador${k===1?'':'es'} participaram em ${N===1?'o treino':'todos os treinos'}. Queres juntar ${N===1?'o treino':'todos os treinos'} num só PDF e enviar por WhatsApp ou email?</p>
     <div class="stack" style="margin-top:6px;">
-      <button class="btn btn-primary" id="frOpen">Ver resumo (PDF)</button>
+      <button class="btn btn-primary" id="frOpen">Juntar num PDF</button>
       <button class="btn btn-ghost" id="frClose">Agora não</button>
     </div>
   `);
@@ -2406,12 +2406,10 @@ function renderDefinicoes(wrap){
     </div>
     <div class="card" id="teamCard" style="margin-top:12px;"></div>
     <div class="card" id="bdayCard" style="margin-top:12px;"></div>
-    <div class="card" id="weeklyCard" style="margin-top:12px;"></div>
   `;
   document.getElementById('defSave').onclick = saveDefinicoes;
   paintTeamCard();
   paintBdayCard();
-  paintWeeklyCard();
 }
 
 /* cartão "Acessos da equipa": a conta principal cria e gere os acessos dos outros diretores */
@@ -2557,38 +2555,6 @@ function paintBdayCard(){
   });
   const nb = document.getElementById('bdayNotifBtn');
   if(nb) nb.onclick = async ()=>{ try{ await Notification.requestPermission(); }catch(e){} paintBdayCard(); };
-}
-
-/* cartão "Resumo semanal por email": ligado por defeito; o servidor envia-o às sextas-feiras de manhã */
-function weeklyEmailEnabled(){ return !(userData.settings && userData.settings.weeklyEmail === false); }
-function paintWeeklyCard(){
-  const box = document.getElementById('weeklyCard');
-  if(!box) return;
-  const on = weeklyEmailEnabled();
-  box.innerHTML = `
-    <div class="card-row" style="align-items:center;">
-      <div class="card-body">
-        <div class="card-title">📅 Resumo semanal por email</div>
-        <div class="card-sub">Todas as sextas-feiras de manhã.</div>
-      </div>
-      <div class="attend-toggle" id="weeklyToggle">
-        <button type="button" class="no-btn ${!on?'on no':''}" data-val="0">Não</button>
-        <button type="button" class="yes-btn ${on?'on yes':''}" data-val="1">Sim</button>
-      </div>
-    </div>
-    <div class="bday-line">${on
-      ? 'Por volta das 8h, o clube envia a todos os diretores da equipa o PDF com quem participou nos treinos da semana (só se houver treinos registados). Podes ver o resumo a qualquer momento em Presenças.'
-      : 'Desligado: o resumo não é enviado por email. Continua disponível em Presenças.'}</div>`;
-  box.querySelectorAll('#weeklyToggle button').forEach(btn=>{
-    btn.onclick = async ()=>{
-      const val = btn.dataset.val === '1';
-      if(val === weeklyEmailEnabled()) return;
-      userData.settings.weeklyEmail = val;
-      paintWeeklyCard();
-      try{ await saveUserData(); showToast(val ? 'Resumo semanal por email ativado' : 'Resumo semanal por email desativado'); }
-      catch(e){ showToast('Falha ao guardar — verifica a ligação', true); }
-    };
-  });
 }
 
 async function saveDefinicoes(){
