@@ -281,6 +281,12 @@ input[type=time]:focus{outline:none;border-color:var(--gold);}
 .big-menu{display:flex;flex-direction:column;gap:12px;margin:6px 0 0 0;}
 .menu-btn{display:flex;align-items:center;gap:16px;width:100%;min-height:78px;padding:12px 18px;border-radius:20px;text-align:left;font-family:inherit;
   color:var(--white);background:var(--card);border:1px solid rgba(255,255,255,0.08);cursor:pointer;box-shadow:0 10px 24px -16px rgba(0,0,0,0.7);transition:transform .12s, border-color .12s;}
+.home-wrap{position:relative;}
+.home-logo-side{display:none;}
+@media (min-width:900px){
+  .home-blank{display:none;}
+  .home-logo-side{display:block;position:absolute;top:0;left:calc(100% + 40px);height:356px;width:auto;max-width:calc((100vw - 560px)/2 - 70px);object-fit:contain;object-position:left top;opacity:.95;filter:drop-shadow(0 14px 30px rgba(0,0,0,0.5));pointer-events:none;}
+}
 .menu-btn:active{transform:scale(0.985);border-color:rgba(92,192,224,0.55);}
 .menu-btn .mi{font-size:32px;width:54px;height:54px;display:flex;align-items:center;justify-content:center;border-radius:16px;background:rgba(92,192,224,0.12);flex-shrink:0;}
 .menu-btn .mt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
@@ -813,13 +819,16 @@ function renderInicio(wrap){
   const crest = document.querySelector('#screenApp header .crest');
   wrap.innerHTML = `
     <div class="home-blank"><img class="home-logo" src="${crest ? crest.src : ''}" alt="União Desportiva Beiriz"></div>
+    <div class="home-wrap">
+    <img class="home-logo-side" src="${crest ? crest.src : ''}" alt="">
     <nav class="big-menu" id="bigMenu">${MENU.map(m=>`
       <button type="button" class="menu-btn" data-tab="${m.id}">
         <span class="mi">${m.icon}</span>
         <span class="mt"><b>${m.label}</b><small>${m.sub}</small></span>
         <span class="mc">›</span>
       </button>`).join('')}
-    </nav>`;
+    </nav>
+    </div>`;
   wrap.querySelectorAll('.menu-btn').forEach(b=>{ b.onclick = ()=> goTo(b.dataset.tab); });
 }
 
