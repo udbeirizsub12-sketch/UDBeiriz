@@ -173,6 +173,12 @@ main{flex:1;padding:0 20px 130px 20px;max-width:560px;width:100%;margin:0 auto;}
 .opp-logo-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
 .opp-logo-prev{width:48px;height:48px;border-radius:12px;background:var(--bg-0);border:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:center;font-size:22px;overflow:hidden;}
 .opp-logo-prev img{width:100%;height:100%;object-fit:contain;}
+.com-text{width:100%;min-height:220px;resize:vertical;background:var(--bg-0);border:1.5px solid rgba(255,255,255,0.1);border-radius:13px;padding:13px 14px;color:var(--white);font-family:inherit;font-size:15px;line-height:1.5;}
+.com-text:focus{outline:none;border-color:var(--gold);}
+.plan-row{background:var(--bg-0);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:12px;margin-bottom:10px;}
+.plan-row select{width:100%;}
+.plan-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.plan-two > div{min-width:0;}
 .seg-switch{display:flex;gap:6px;background:var(--bg-0);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:4px;margin:0 0 14px 0;}
 .seg-switch button{flex:1;border:0;background:transparent;color:var(--muted);font-family:inherit;font-weight:700;font-size:14px;padding:11px 8px;border-radius:11px;cursor:pointer;}
 .seg-switch button.on{background:var(--gold);color:#1b1500;}
@@ -799,6 +805,7 @@ const MENU = [
   {id:'jogos', icon:'⚽', label:'Jogos', sub:'Golos, resultados e relatórios'},
   {id:'mensalidades', icon:'💶', label:'Mensalidades', sub:'Pagamentos dos atletas'},
   {id:'convocados', icon:'📣', label:'Convocados', sub:'Cartaz do jogo'},
+  {id:'comunicacao', icon:'📢', label:'Comunicação', sub:'Comunicados e planos'},
   {id:'definicoes', icon:'⚙️', label:'Definições', sub:'Conta, acessos e avisos'}
 ];
 
@@ -817,7 +824,7 @@ function renderInicio(wrap){
 }
 
 function toTop(){ if(document.scrollingElement) document.scrollingElement.scrollTop = 0; }
-function goTo(name){ currentTab = name; if(name==='jogos') jogosView = 'lista'; render(); toTop(); }
+function goTo(name){ currentTab = name; if(name==='jogos') jogosView = 'lista'; if(name==='comunicacao') comView = 'menu'; render(); toTop(); }
 function goHome(){ currentTab = 'inicio'; render(); toTop(); }
 
 /* barra com o botão grande "← Menu", visível dentro de cada secção */
@@ -843,6 +850,7 @@ function render(){
   else if(currentTab==='jogos') renderJogos(subhead, wrap, fab);
   else if(currentTab==='mensalidades') renderMensalidades(subhead, wrap, fab);
   else if(currentTab==='convocados'){ fab.style.display='none'; renderConvocados(wrap); }
+  else if(currentTab==='comunicacao'){ fab.style.display='none'; renderComunicacao(wrap); }
   else if(currentTab==='definicoes'){ fab.style.display='none'; renderDefinicoes(wrap); }
 }
 
@@ -856,11 +864,11 @@ overlay.onclick = (e)=>{ if(e.target===overlay) closeSheet(); };
 function openSheetRaw(html){ sheetContent.innerHTML = html; overlay.classList.add('show'); }
 
 /* small inline prompt sheet (used for "enviar por email para...") */
-function openEmailPromptSheet(title, onConfirm){
+function openEmailPromptSheet(title, onConfirm, prefill){
   openSheetRaw(`
     <h2>${escapeHtml(title)}</h2>
     <div class="field-label">Endereço de email</div>
-    <input type="email" id="promptEmail" placeholder="nome@exemplo.com">
+    <input type="email" id="promptEmail" placeholder="nome@exemplo.com" value="${escapeHtml(prefill||'')}">
     <div class="sheet-actions">
       <button class="btn-cancel" id="promptCancel">Cancelar</button>
       <button class="btn-save" id="promptSend">Enviar</button>
@@ -927,6 +935,959 @@ function fallbackDownloadBlob(blob, fileName){
   showToast('Ficheiro transferido — anexa-o no WhatsApp ou no email');
 }
 
+
+/* ===================================================================
+   MENU COMUNICAÇÃO — Comunicado, Plano Semanal, Plano de Jogo
+   =================================================================== */
+let comView = 'menu';
+const MESES_PT = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+function longDatePT(iso){
+  if(!iso) return '';
+  const [y,m,d] = iso.split('-').map(Number);
+  return `${d} de ${MESES_PT[m-1]} de ${y}`;
+}
+function getComunicados(){
+  if(!userData.settings) userData.settings = {};
+  if(!Array.isArray(userData.settings.comunicados)) userData.settings.comunicados = [];
+  return userData.settings.comunicados;
+}
+function defaultComSign(){ return 'A Direção · União Desportiva Beiriz' + (currentUser && currentUser.escalao ? ' · ' + currentUser.escalao : ''); }
+
+function renderComunicacao(wrap){
+  if(comView === 'comunicado') return renderComunicadoList(wrap);
+  if(comView === 'semanal') return renderPlanoList(wrap);
+  if(comView === 'jogo') return renderPJList(wrap);
+  if(comView === 'jogo-x'){
+    const nome = 'Plano de Jogo';
+    wrap.innerHTML = `
+      <button type="button" class="ghost-btn" id="comBack" style="margin-bottom:14px;">← Comunicação</button>
+      <div class="card"><div class="card-title">${comView==='semanal'?'🗓️':'🧩'} ${nome}</div>
+        <div class="card-sub" style="margin-top:6px;">Esta secção está a ser preparada.</div></div>`;
+    document.getElementById('comBack').onclick = ()=>{ comView = 'menu'; render(); };
+    return;
+  }
+  const items = [
+    {id:'comunicado', icon:'📄', label:'Comunicado', sub:'Avisos importantes em PDF'},
+    {id:'semanal', icon:'🗓️', label:'Plano Semanal', sub:'Treinos da semana'},
+    {id:'jogo', icon:'🧩', label:'Plano de Jogo', sub:'Organização para o jogo'}
+  ];
+  wrap.innerHTML = `<nav class="big-menu" id="comMenu">${items.map(m=>`
+    <button type="button" class="menu-btn" data-v="${m.id}">
+      <span class="mi">${m.icon}</span>
+      <span class="mt"><b>${m.label}</b><small>${m.sub}</small></span>
+    </button>`).join('')}</nav>`;
+  wrap.querySelectorAll('#comMenu .menu-btn').forEach(b=> b.onclick = ()=>{ comView = b.dataset.v; render(); toTop(); });
+}
+
+function renderComunicadoList(wrap){
+  const list = getComunicados().slice().sort((a,b)=> (b.date||'').localeCompare(a.date||'') || (b.createdAt||0)-(a.createdAt||0));
+  wrap.innerHTML = `
+    <button type="button" class="ghost-btn" id="comBack" style="margin-bottom:14px;">← Comunicação</button>
+    <button type="button" class="btn btn-primary" id="comNew" style="margin-bottom:14px;">+ Novo comunicado</button>
+    ${list.length ? `<div class="list">${list.map(c=>`
+      <div class="card">
+        <div class="card-row"><div class="card-body">
+          <div class="card-title">${escapeHtml(c.title || 'Sem assunto')}</div>
+          <div class="card-sub">${formatDatePT(c.date)}</div>
+          <div class="card-sub" style="margin-top:6px;">${escapeHtml((c.body||'').replace(/\s+/g,' ').slice(0,110))}${(c.body||'').length>110?'…':''}</div>
+        </div>
+        <button class="icon-btn del" data-del="${c.id}" aria-label="Eliminar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        </button></div>
+        <div class="card-actions">
+          <button class="pill-btn pill-open" data-edit="${c.id}" style="flex:1;">Editar</button>
+          <button class="pill-btn pill-send" data-send="${c.id}" style="flex:1;">Enviar PDF</button>
+        </div>
+      </div>`).join('')}</div>`
+      : `<div class="empty-state"><div class="big">📄</div><p>Ainda não há comunicados.<br>Carrega em “Novo comunicado” para criar o primeiro.</p></div>`}`;
+  document.getElementById('comBack').onclick = ()=>{ comView = 'menu'; render(); };
+  document.getElementById('comNew').onclick = ()=> openComunicadoEditor(null);
+  wrap.querySelectorAll('[data-edit]').forEach(b=> b.onclick = ()=> openComunicadoEditor(b.dataset.edit));
+  wrap.querySelectorAll('[data-send]').forEach(b=> b.onclick = ()=>{
+    const c = getComunicados().find(x=>x.id===b.dataset.send); if(c) openComShareSheet(c);
+  });
+  wrap.querySelectorAll('[data-del]').forEach(b=> b.onclick = async ()=>{
+    userData.settings.comunicados = getComunicados().filter(x=>x.id!==b.dataset.del);
+    render();
+    try{ await saveUserData(); showToast('Comunicado eliminado'); }catch(e){ showToast('Falha ao guardar', true); }
+  });
+}
+
+function comFileName(c){
+  const slug = String(c.title||'comunicado').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,40) || 'comunicado';
+  const esc = String(currentUser.escalao||'UDB').replace(/[^A-Za-z0-9]+/g,'');
+  return `Comunicado_${esc}_${c.date||todayISO()}_${slug}.pdf`;
+}
+
+function buildComunicadoPDF(c){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:'mm', format:'a4'});
+  const W = 210, H = 297, M = 20;
+  const NAVY = [10,31,43], GOLD = [255,212,0], BLUE = [28,127,163], LIGHT = [92,192,224], TEXT = [30,40,50], GREY = [110,125,135];
+  const crest = document.querySelector('#screenApp header .crest');
+  const addCrest = (x,y,hgt)=>{
+    if(!crest || !crest.src || !crest.naturalWidth) return 0;
+    const w = hgt * crest.naturalWidth / crest.naturalHeight;
+    try{ doc.addImage(crest.src, 'PNG', x, y, w, hgt); }catch(e){ return 0; }
+    return w;
+  };
+  const firstPageHeader = ()=>{
+    doc.setFillColor(...NAVY); doc.rect(0,0,W,50,'F');
+    doc.setFillColor(...GOLD); doc.rect(0,50,W,3,'F');
+    const cw = addCrest(M, 8, 34);
+    const tx = M + (cw ? cw + 8 : 0);
+    doc.setTextColor(...LIGHT); doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
+    doc.text('UNIÃO DESPORTIVA BEIRIZ', tx, 20);
+    doc.setTextColor(...GOLD); doc.setFontSize(30);
+    doc.text('COMUNICADO', tx, 34);
+    doc.setTextColor(255,255,255); doc.setFont('helvetica','normal'); doc.setFontSize(10);
+    const sub = [currentUser.escalao, longDatePT(c.date)].filter(Boolean).join('  ·  ');
+    if(sub) doc.text(sub, tx, 42);
+  };
+  const smallHeader = ()=>{
+    doc.setFillColor(...NAVY); doc.rect(0,0,W,16,'F');
+    doc.setFillColor(...GOLD); doc.rect(0,16,W,1.6,'F');
+    const cw = addCrest(M, 3, 10);
+    doc.setTextColor(...GOLD); doc.setFont('helvetica','bold'); doc.setFontSize(10);
+    doc.text('COMUNICADO', M + (cw ? cw + 4 : 0), 10);
+  };
+  const footer = (n, total)=>{
+    doc.setDrawColor(...GOLD); doc.setLineWidth(0.8); doc.line(M, H-16, W-M, H-16);
+    doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(8.5);
+    doc.text('União Desportiva Beiriz  ·  Força UDB!', M, H-10);
+    doc.text(`${n}/${total}`, W-M, H-10, {align:'right'});
+  };
+
+  firstPageHeader();
+  let y = 68;
+  const limit = H - 26;
+  let restyle = ()=>{};
+  const ensure = (need)=>{ if(y + need > limit){ doc.addPage(); smallHeader(); y = 32; restyle(); } };
+
+  if(c.title){
+    restyle = ()=>{ doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(17); };
+    restyle();
+    const tl = doc.splitTextToSize(c.title, W - 2*M);
+    tl.forEach(line=>{ ensure(8); doc.text(line, M, y); y += 8; });
+    doc.setFillColor(...GOLD); doc.rect(M, y-3, 24, 1.6, 'F');
+    y += 8;
+  }
+  restyle = ()=>{ doc.setTextColor(...TEXT); doc.setFont('helvetica','normal'); doc.setFontSize(11.5); };
+  restyle();
+  const paras = String(c.body||'').replace(/\r/g,'').split('\n');
+  paras.forEach(par=>{
+    if(!par.trim()){ y += 4; return; }
+    doc.splitTextToSize(par, W - 2*M).forEach(line=>{ ensure(6.2); doc.text(line, M, y); y += 6.2; });
+    y += 1.5;
+  });
+  if(c.sign){
+    restyle = ()=>{};
+    ensure(30); y += 8;
+    doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(10.5);
+    doc.text('Com os melhores cumprimentos,', M, y); y += 7;
+    doc.setTextColor(...BLUE); doc.setFont('helvetica','bold'); doc.setFontSize(11.5);
+    doc.splitTextToSize(c.sign, W - 2*M).forEach(line=>{ doc.text(line, M, y); y += 6; });
+  }
+  const total = doc.getNumberOfPages();
+  for(let i=1;i<=total;i++){ doc.setPage(i); footer(i,total); }
+  return doc;
+}
+
+async function runComShare(kind, c){
+  const doc = buildComunicadoPDF(c);
+  const fileName = comFileName(c);
+  if(kind === 'whats'){ closeSheet(); shareOrEmailPDF(doc, fileName); }
+  else if(kind === 'down'){ closeSheet(); fallbackDownloadBlob(doc.output('blob'), fileName); }
+  else{
+    openEmailPromptSheet('Enviar comunicado por email', async (email)=>{
+      showToast('A gerar PDF e a enviar...');
+      await shareOrEmailPDF(doc, fileName, {
+        toEmail: email,
+        emailSubject: `${currentUser.escalao ? currentUser.escalao + ' — ' : ''}Comunicado${c.title ? ': ' + c.title : ''}`,
+        emailBody: `${c.title ? c.title + '\n\n' : ''}${c.body || ''}\n\n${c.sign || ''}\n\n(Em anexo o comunicado em PDF.)`
+      });
+    }, currentUser.email);
+  }
+}
+
+function openComShareSheet(c){
+  openSheetRaw(`
+    <h2>Enviar comunicado</h2>
+    <p style="color:var(--muted);font-size:13.5px;margin-top:-8px;">${escapeHtml(c.title || 'Sem assunto')} · ${formatDatePT(c.date)}</p>
+    <div class="stack" style="margin-top:8px;">
+      <button class="btn btn-primary" id="csMail">Email (PDF)</button>
+      <button class="btn btn-secondary" id="csWhats">WhatsApp / outra app (PDF)</button>
+      <button class="btn btn-secondary" id="csDown">Descarregar PDF</button>
+      <button class="btn btn-ghost" id="csClose">Fechar</button>
+    </div>`);
+  document.getElementById('csClose').onclick = closeSheet;
+  document.getElementById('csMail').onclick = ()=> runComShare('mail', c);
+  document.getElementById('csWhats').onclick = ()=> runComShare('whats', c);
+  document.getElementById('csDown').onclick = ()=> runComShare('down', c);
+}
+
+function openComunicadoEditor(id){
+  const existing = id ? getComunicados().find(x=>x.id===id) : null;
+  const c = existing || {id:uid(), title:'', date:todayISO(), body:'', sign:defaultComSign(), createdAt:Date.now(), updatedAt:Date.now()};
+  let inList = !!existing;
+  openSheetRaw(`
+    <h2>${existing ? 'Editar comunicado' : 'Novo comunicado'}</h2>
+    <div class="field-label">Assunto</div>
+    <input type="text" id="coTitle" placeholder="Ex.: Alteração do horário de treino" value="${escapeHtml(c.title)}">
+    <div class="field-label">Data</div>
+    <input type="date" id="coDate" value="${escapeHtml(c.date)}">
+    <div class="field-label">Texto do comunicado</div>
+    <textarea id="coBody" class="com-text" placeholder="Escreve aqui o comunicado...">${escapeHtml(c.body)}</textarea>
+    <div class="field-label">Assinatura</div>
+    <input type="text" id="coSign" value="${escapeHtml(c.sign)}">
+    <div class="stack" style="margin-top:14px;">
+      <button class="btn btn-primary" id="coSave">Guardar</button>
+      <button class="btn btn-secondary" id="coMail">Email (PDF)</button>
+      <button class="btn btn-secondary" id="coWhats">WhatsApp / outra app (PDF)</button>
+      <button class="btn btn-secondary" id="coDown">Descarregar PDF</button>
+      <button class="btn btn-ghost" id="coCancel">Fechar</button>
+    </div>`);
+  const read = ()=>{
+    c.title = document.getElementById('coTitle').value.trim();
+    c.date = document.getElementById('coDate').value || todayISO();
+    c.body = document.getElementById('coBody').value;
+    c.sign = document.getElementById('coSign').value.trim();
+    c.updatedAt = Date.now();
+  };
+  const persist = async ()=>{
+    read();
+    if(!inList){ getComunicados().push(c); inList = true; }
+    try{ await saveUserData(); return true; }catch(e){ showToast('Falha ao guardar — verifica a ligação', true); return false; }
+  };
+  const needText = ()=>{ read(); if(!c.title && !c.body.trim()){ showToast('Escreve o assunto ou o texto primeiro', true); return false; } return true; };
+  document.getElementById('coCancel').onclick = ()=>{ closeSheet(); render(); };
+  document.getElementById('coSave').onclick = async ()=>{
+    if(!needText()) return;
+    if(await persist()){ closeSheet(); render(); showToast('Comunicado guardado'); }
+  };
+  ['Mail:mail','Whats:whats','Down:down'].forEach(s=>{
+    const [n,k] = s.split(':');
+    document.getElementById('co'+n).onclick = async ()=>{
+      if(!needText()) return;
+      await persist();
+      runComShare(k, c);
+    };
+  });
+}
+
+/* ===================================================================
+   PLANO SEMANAL (treinos + jogo da semana, em PDF editável)
+   =================================================================== */
+const DIAS_PT = ['Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado','Domingo'];
+const CLUBE_CURTO = 'UD Beiriz';
+const LOCAL_CASA = 'Parque Desportivo de Beiriz';
+function getPlanos(){
+  if(!userData.settings) userData.settings = {};
+  if(!Array.isArray(userData.settings.planosSemanais)) userData.settings.planosSemanais = [];
+  return userData.settings.planosSemanais;
+}
+function fmtHora(t){ return t ? String(t).replace(':','h') : ''; }
+function dm(iso){ return iso ? iso.slice(8,10)+'/'+iso.slice(5,7) : ''; }
+function addDaysISO(iso, n){
+  const d = new Date(iso+'T12:00:00'); d.setDate(d.getDate()+n);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function defaultPlanRange(){
+  const t = todayISO(); const dow = new Date(t+'T12:00:00').getDay(); // 0 = domingo
+  const toMon = dow===0 ? 1 : 1-dow;
+  const mon = addDaysISO(t, toMon);
+  return {from: mon, to: addDaysISO(mon, 5)};
+}
+function planSortedItems(pl){
+  return pl.items.slice().sort((a,b)=> DIAS_PT.indexOf(a.day)-DIAS_PT.indexOf(b.day) || String(a.start||'').localeCompare(String(b.start||'')));
+}
+function planMatchText(it){ return it.home ? `${CLUBE_CURTO} vs ${it.opp||'—'}` : `${it.opp||'—'} vs ${CLUBE_CURTO}`; }
+function planFileName(pl){
+  const esc = String(currentUser.escalao||'UDB').replace(/[^A-Za-z0-9]+/g,'');
+  return `Plano_Semanal_${esc}_${(pl.from||'').replace(/-/g,'')}.pdf`;
+}
+function planText(pl){
+  let t = `📝 Plano Semanal ( ${dm(pl.from)} a ${dm(pl.to)} ):\n`;
+  planSortedItems(pl).forEach(it=>{
+    t += `\n➡️ ${it.day}\n`;
+    if(it.kind==='jogo'){
+      t += `🕐 ${fmtHora(it.start)}\n\n`;
+      if(it.comp) t += `${it.comp}\n`;
+      t += `${planMatchText(it)}\n`;
+    }else{
+      t += `🕐 ${fmtHora(it.start)}${it.end ? ' às ' + fmtHora(it.end) : ''}\n`;
+    }
+    if(it.place) t += `🏟️ ${it.place}\n`;
+  });
+  return t.trim();
+}
+
+function buildPlanoPDF(pl){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:'mm', format:'a4'});
+  const W = 210, H = 297, M = 20;
+  const NAVY = [10,31,43], GOLD = [255,212,0], GOLDD = [224,172,0], BLUE = [28,127,163], LIGHT = [92,192,224], TEXT = [30,40,50], GREY = [110,125,135];
+  const crest = document.querySelector('#screenApp header .crest');
+  const addCrest = (x,y,hgt)=>{
+    if(!crest || !crest.src || !crest.naturalWidth) return 0;
+    const w = hgt * crest.naturalWidth / crest.naturalHeight;
+    try{ doc.addImage(crest.src, 'PNG', x, y, w, hgt); }catch(e){ return 0; }
+    return w;
+  };
+  const bigHeader = ()=>{
+    doc.setFillColor(...NAVY); doc.rect(0,0,W,50,'F');
+    doc.setFillColor(...GOLD); doc.rect(0,50,W,3,'F');
+    const cw = addCrest(M, 8, 34);
+    const tx = M + (cw ? cw + 8 : 0);
+    doc.setTextColor(...LIGHT); doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
+    doc.text('UNIÃO DESPORTIVA BEIRIZ', tx, 20);
+    doc.setTextColor(...GOLD); doc.setFontSize(27);
+    doc.text('PLANO SEMANAL', tx, 33);
+    doc.setTextColor(255,255,255); doc.setFont('helvetica','normal'); doc.setFontSize(10.5);
+    doc.text([currentUser.escalao, `${dm(pl.from)} a ${dm(pl.to)}`].filter(Boolean).join('  ·  '), tx, 42);
+  };
+  const smallHeader = ()=>{
+    doc.setFillColor(...NAVY); doc.rect(0,0,W,16,'F');
+    doc.setFillColor(...GOLD); doc.rect(0,16,W,1.6,'F');
+    const cw = addCrest(M, 3, 10);
+    doc.setTextColor(...GOLD); doc.setFont('helvetica','bold'); doc.setFontSize(10);
+    doc.text('PLANO SEMANAL', M + (cw ? cw + 4 : 0), 10);
+  };
+  const footer = (n,total)=>{
+    doc.setDrawColor(...GOLD); doc.setLineWidth(0.8); doc.line(M, H-16, W-M, H-16);
+    doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(8.5);
+    doc.text('União Desportiva Beiriz  ·  Força UDB!', M, H-10);
+    doc.text(`${n}/${total}`, W-M, H-10, {align:'right'});
+  };
+  /* ícones desenhados (os PDF não suportam emojis) */
+  const arrow = (x,y)=>{ doc.setFillColor(...GOLDD); doc.rect(x, y-0.7, 3, 1.4, 'F'); doc.triangle(x+3, y-2.4, x+3, y+2.4, x+6, y, 'F'); };
+  const clock = (x,y)=>{ doc.setDrawColor(...BLUE); doc.setLineWidth(0.5); doc.circle(x+2.4, y-1.3, 2.4, 'S'); doc.line(x+2.4, y-1.3, x+2.4, y-2.8); doc.line(x+2.4, y-1.3, x+3.6, y-0.7); };
+  const pin = (x,y)=>{ doc.setFillColor(...BLUE); doc.circle(x+2.4, y-2.4, 1.9, 'F'); doc.triangle(x+0.7, y-1.4, x+4.1, y-1.4, x+2.4, y+1.4, 'F'); doc.setFillColor(255,255,255); doc.circle(x+2.4, y-2.4, 0.7, 'F'); };
+
+  bigHeader();
+  let y = 70;
+  const limit = H - 26;
+  const need = (n)=>{ if(y + n > limit){ doc.addPage(); smallHeader(); y = 32; } };
+  const items = planSortedItems(pl);
+  if(!items.length){
+    doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(12);
+    doc.text('Sem treinos nem jogos neste plano.', M, y);
+  }
+  items.forEach(it=>{
+    const isGame = it.kind==='jogo';
+    const hora = isGame ? fmtHora(it.start) : (fmtHora(it.start) + (it.end ? ' às ' + fmtHora(it.end) : ''));
+    const rows = 1 + (hora?1:0) + (isGame ? (it.comp?1:0) + 1 : 0) + (it.place?1:0);
+    const blockH = 8 + (hora?8:0) + (isGame ? (it.comp?7:0) + 9 : 0) + (it.place?8:0) + 6;
+    need(blockH + 4);
+    const top = y;
+    if(isGame){
+      doc.setFillColor(255,248,214); doc.roundedRect(M-4, top-8, W-2*M+8, blockH+2, 2.5, 2.5, 'F');
+      doc.setFillColor(...GOLD); doc.rect(M-4, top-8, 2.2, blockH+2, 'F');
+    }
+    arrow(M, y-1.6);
+    doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(14);
+    doc.text(it.day + (isGame ? '  ·  JOGO' : ''), M+9, y);
+    y += 9;
+    if(hora){ clock(M, y); doc.setTextColor(...TEXT); doc.setFont('helvetica','normal'); doc.setFontSize(12); doc.text(hora, M+9, y); y += 8.5; }
+    if(isGame){
+      if(it.comp){ doc.setTextColor(...BLUE); doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.text(String(it.comp).toUpperCase(), M+9, y); y += 7; }
+      doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(14);
+      doc.text(planMatchText(it), M+9, y); y += 9;
+    }
+    if(it.place){ pin(M, y); doc.setTextColor(...TEXT); doc.setFont('helvetica','normal'); doc.setFontSize(12); doc.text(it.place, M+9, y); y += 8; }
+    y += 9;
+  });
+  const total = doc.getNumberOfPages();
+  for(let i=1;i<=total;i++){ doc.setPage(i); footer(i,total); }
+  return doc;
+}
+
+async function runPlanShare(kind, pl){
+  const fileName = planFileName(pl);
+  if(kind==='texto'){
+    closeSheet();
+    const txt = planText(pl);
+    if(navigator.share){ try{ await navigator.share({text: txt}); return; }catch(e){ if(e && e.name==='AbortError') return; } }
+    window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+    return;
+  }
+  const doc = buildPlanoPDF(pl);
+  if(kind==='whats'){ closeSheet(); shareOrEmailPDF(doc, fileName); }
+  else if(kind==='down'){ closeSheet(); fallbackDownloadBlob(doc.output('blob'), fileName); }
+  else{
+    openEmailPromptSheet('Enviar plano semanal por email', async (email)=>{
+      showToast('A gerar PDF e a enviar...');
+      await shareOrEmailPDF(doc, fileName, {
+        toEmail: email,
+        emailSubject: `${currentUser.escalao ? currentUser.escalao + ' — ' : ''}Plano Semanal ${dm(pl.from)} a ${dm(pl.to)}`,
+        emailBody: planText(pl) + '\n\n(Em anexo o plano semanal em PDF.)'
+      });
+    }, currentUser.email);
+  }
+}
+function openPlanShareSheet(pl){
+  openSheetRaw(`
+    <h2>Enviar plano semanal</h2>
+    <p style="color:var(--muted);font-size:13.5px;margin-top:-8px;">${dm(pl.from)} a ${dm(pl.to)}</p>
+    <div class="stack" style="margin-top:8px;">
+      <button class="btn btn-primary" id="psMail">Email (PDF)</button>
+      <button class="btn btn-secondary" id="psWhats">WhatsApp / outra app (PDF)</button>
+      <button class="btn btn-secondary" id="psTexto">WhatsApp: enviar como texto</button>
+      <button class="btn btn-secondary" id="psDown">Descarregar PDF</button>
+      <button class="btn btn-ghost" id="psClose">Fechar</button>
+    </div>`);
+  document.getElementById('psClose').onclick = closeSheet;
+  document.getElementById('psMail').onclick = ()=> runPlanShare('mail', pl);
+  document.getElementById('psWhats').onclick = ()=> runPlanShare('whats', pl);
+  document.getElementById('psTexto').onclick = ()=> runPlanShare('texto', pl);
+  document.getElementById('psDown').onclick = ()=> runPlanShare('down', pl);
+}
+
+function renderPlanoList(wrap){
+  const list = getPlanos().slice().sort((a,b)=> (b.from||'').localeCompare(a.from||''));
+  wrap.innerHTML = `
+    <button type="button" class="ghost-btn" id="comBack" style="margin-bottom:14px;">← Comunicação</button>
+    <button type="button" class="btn btn-primary" id="plNew" style="margin-bottom:14px;">+ Novo plano semanal</button>
+    ${list.length ? `<div class="list">${list.map(pl=>{
+      const nT = pl.items.filter(i=>i.kind!=='jogo').length, nJ = pl.items.filter(i=>i.kind==='jogo').length;
+      return `<div class="card">
+        <div class="card-row"><div class="card-body">
+          <div class="card-title">🗓️ ${dm(pl.from)} a ${dm(pl.to)}</div>
+          <div class="card-sub">${nT} treino${nT===1?'':'s'} · ${nJ} jogo${nJ===1?'':'s'}</div>
+        </div>
+        <button class="icon-btn del" data-del="${pl.id}" aria-label="Eliminar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        </button></div>
+        <div class="card-actions">
+          <button class="pill-btn pill-open" data-edit="${pl.id}" style="flex:1;">Editar</button>
+          <button class="pill-btn pill-send" data-send="${pl.id}" style="flex:1;">Enviar</button>
+        </div></div>`; }).join('')}</div>`
+      : `<div class="empty-state"><div class="big">🗓️</div><p>Ainda não há planos semanais.<br>Carrega em “Novo plano semanal” para criar o primeiro.</p></div>`}`;
+  document.getElementById('comBack').onclick = ()=>{ comView = 'menu'; render(); };
+  document.getElementById('plNew').onclick = ()=> openPlanoEditor(null);
+  wrap.querySelectorAll('[data-edit]').forEach(b=> b.onclick = ()=> openPlanoEditor(b.dataset.edit));
+  wrap.querySelectorAll('[data-send]').forEach(b=> b.onclick = ()=>{ const pl = getPlanos().find(x=>x.id===b.dataset.send); if(pl) openPlanShareSheet(pl); });
+  wrap.querySelectorAll('[data-del]').forEach(b=> b.onclick = async ()=>{
+    userData.settings.planosSemanais = getPlanos().filter(x=>x.id!==b.dataset.del);
+    render();
+    try{ await saveUserData(); showToast('Plano eliminado'); }catch(e){ showToast('Falha ao guardar', true); }
+  });
+}
+
+function openPlanoEditor(id){
+  const existing = id ? getPlanos().find(x=>x.id===id) : null;
+  const rg = defaultPlanRange();
+  const pl = existing || {id:uid(), from:rg.from, to:rg.to, items:[], createdAt:Date.now(), updatedAt:Date.now()};
+  let inList = !!existing;
+  const lastPlace = ()=>{ const it = pl.items.slice().reverse().find(x=>x.kind!=='jogo' && x.place); return it ? it.place : LOCAL_CASA; };
+  const dayOpts = (sel)=> DIAS_PT.map(d=>`<option ${d===sel?'selected':''}>${d}</option>`).join('');
+
+  function rowHtml(it, i){
+    const g = it.kind==='jogo';
+    return `<div class="plan-row" data-i="${i}">
+      <div class="card-row" style="align-items:center;margin-bottom:6px;">
+        <div class="card-title" style="font-size:15px;">${g ? '⚽ Jogo' : '➡️ Treino'}</div>
+        <button type="button" class="icon-btn del" data-rm="${i}" aria-label="Remover">✕</button>
+      </div>
+      <select data-f="day">${dayOpts(it.day)}</select>
+      <div class="plan-two">
+        <div><div class="field-label">${g ? 'Hora do jogo' : 'Hora de início'}</div><input type="time" data-f="start" value="${escapeHtml(it.start||'')}"></div>
+        ${g ? '' : `<div><div class="field-label">Hora de fim</div><input type="time" data-f="end" value="${escapeHtml(it.end||'')}"></div>`}
+      </div>
+      ${g ? `
+        <div class="field-label">Competição (opcional)</div>
+        <input type="text" data-f="comp" placeholder="Ex.: Liga Póvoa" value="${escapeHtml(it.comp||'')}">
+        <div class="field-label">Equipa adversária</div>
+        <input type="text" data-f="opp" placeholder="Ex.: Aguçadoura" value="${escapeHtml(it.opp||'')}">
+        <div class="field-label">Local do jogo</div>
+        <div class="sheet-actions" style="margin-top:0;">
+          <button type="button" class="btn-cancel" data-ha="1" style="flex:1;background:${it.home?'var(--ok)':'var(--bg-2)'};color:${it.home?'#052717':'var(--muted)'};">Casa</button>
+          <button type="button" class="btn-cancel" data-ha="0" style="flex:1;background:${!it.home?'var(--gold)':'var(--bg-2)'};color:${!it.home?'var(--ink)':'var(--muted)'};">Fora</button>
+        </div>` : ''}
+      <div class="field-label">Local${g?' (campo)':''}</div>
+      <input type="text" data-f="place" placeholder="Ex.: ${LOCAL_CASA}" value="${escapeHtml(it.place||'')}">
+    </div>`;
+  }
+  function sync(){
+    document.querySelectorAll('#plItems .plan-row').forEach(row=>{
+      const it = pl.items[+row.dataset.i]; if(!it) return;
+      row.querySelectorAll('[data-f]').forEach(el=>{ it[el.dataset.f] = el.value; });
+    });
+    pl.from = document.getElementById('plFrom').value || pl.from;
+    pl.to = document.getElementById('plTo').value || pl.to;
+    pl.updatedAt = Date.now();
+  }
+  function paintItems(){
+    const box = document.getElementById('plItems');
+    box.innerHTML = pl.items.length ? pl.items.map(rowHtml).join('') : '<div class="card-sub" style="padding:6px 0;">Ainda sem treinos nem jogos. Usa os botões abaixo.</div>';
+    box.querySelectorAll('[data-rm]').forEach(b=> b.onclick = ()=>{ sync(); pl.items.splice(+b.dataset.rm,1); paintItems(); });
+    box.querySelectorAll('[data-ha]').forEach(b=> b.onclick = ()=>{
+      sync();
+      const it = pl.items[+b.closest('.plan-row').dataset.i];
+      it.home = b.dataset.ha==='1';
+      if(it.home && !it.place) it.place = LOCAL_CASA;
+      paintItems();
+    });
+  }
+  openSheetRaw(`
+    <h2>${existing ? 'Editar plano semanal' : 'Novo plano semanal'}</h2>
+    <div class="plan-two">
+      <div><div class="field-label">De</div><input type="date" id="plFrom" value="${pl.from}"></div>
+      <div><div class="field-label">Até</div><input type="date" id="plTo" value="${pl.to}"></div>
+    </div>
+    <div id="plItems" style="margin-top:6px;"></div>
+    <div class="plan-two" style="margin-top:10px;">
+      <button type="button" class="ghost-btn" id="plAddT" style="justify-content:center;">+ Treino</button>
+      <button type="button" class="ghost-btn" id="plAddJ" style="justify-content:center;">+ Jogo</button>
+    </div>
+    <div class="stack" style="margin-top:14px;">
+      <button class="btn btn-primary" id="plSave">Guardar</button>
+      <button class="btn btn-secondary" id="plMail">Email (PDF)</button>
+      <button class="btn btn-secondary" id="plWhats">WhatsApp / outra app (PDF)</button>
+      <button class="btn btn-secondary" id="plTexto">WhatsApp: enviar como texto</button>
+      <button class="btn btn-secondary" id="plDown">Descarregar PDF</button>
+      <button class="btn btn-ghost" id="plClose">Fechar</button>
+    </div>`);
+  paintItems();
+  document.getElementById('plAddT').onclick = ()=>{ sync(); pl.items.push({id:uid(), kind:'treino', day:'Terça-feira', start:'18:30', end:'19:45', place:lastPlace()}); paintItems(); };
+  document.getElementById('plAddJ').onclick = ()=>{ sync(); pl.items.push({id:uid(), kind:'jogo', day:'Sábado', start:'09:00', comp:'', opp:'', home:true, place:LOCAL_CASA}); paintItems(); };
+  const persist = async ()=>{
+    sync();
+    if(!inList){ getPlanos().push(pl); inList = true; }
+    try{ await saveUserData(); return true; }catch(e){ showToast('Falha ao guardar — verifica a ligação', true); return false; }
+  };
+  const ok = ()=>{ sync(); if(!pl.items.length){ showToast('Acrescenta pelo menos um treino ou jogo', true); return false; } return true; };
+  document.getElementById('plClose').onclick = ()=>{ closeSheet(); render(); };
+  document.getElementById('plSave').onclick = async ()=>{ if(!ok()) return; if(await persist()){ closeSheet(); render(); showToast('Plano guardado'); } };
+  [['Mail','mail'],['Whats','whats'],['Texto','texto'],['Down','down']].forEach(([n,k])=>{
+    document.getElementById('pl'+n).onclick = async ()=>{ if(!ok()) return; await persist(); runPlanShare(k, pl); };
+  });
+}
+
+/* ===================================================================
+   PLANO DE JOGO (competição, jornada, local com mapa, horas e texto)
+   =================================================================== */
+const PJ_TEXTO_PADRAO = `⚠️ Pontualidade é fundamental!
+⚠️ Quem precisar de boleia que avise com antecedência.
+
+➡️ Material obrigatório:
+
+👕 Equipamento principal.
+👕 Camisola de Treino (branca para o aquecimento);
+🦵 Caneleiras;
+🧤 Luvas (para guarda-redes);
+👕 Equipamento Amarelo (para os guarda-redes);
+🧺 Muda de roupa completa para o banho (toalha, chinelos e roupa interior).
+
+‼️‼️🚨Levar também MEIAS BRANCAS caso seja necessário usar o equipamento alternativo. 🚨‼️‼️
+⚠️ Banho é obrigatório!
+👕 Fato de treino e camisola de saída vestidos!
+
+💪 Obrigado a todos e até {dia}`;
+
+function getPJs(){
+  if(!userData.settings) userData.settings = {};
+  if(!Array.isArray(userData.settings.planosJogo)) userData.settings.planosJogo = [];
+  return userData.settings.planosJogo;
+}
+function getCompeticoes(){
+  if(!userData.settings) userData.settings = {};
+  if(!Array.isArray(userData.settings.competicoes)) userData.settings.competicoes = [];
+  return userData.settings.competicoes;
+}
+function pjDiaSemana(iso){
+  if(!iso) return '';
+  const d = new Date(iso+'T12:00:00').getDay();      // 0 = domingo
+  return DIAS_PT[(d+6)%7];
+}
+function pjSaudacao(){ const hr = new Date().getHours(); return hr<12 ? 'Bom dia,' : hr<20 ? 'Boa tarde,' : 'Boa noite,'; }
+function pjCabecalho(pl){
+  const nome = pl.compName || '';
+  if(!nome && !pl.jornada) return '';
+  if(pl.compKind === 'taca') return [pl.jornada, nome].filter(Boolean).join(' — ');
+  return `${pl.jornada ? pl.jornada + 'ª jornada do ' : ''}campeonato${nome ? ' da ' + nome : ''}`.replace(/^campeonato/, 'Campeonato');
+}
+function pjCorpo(pl){ return String(pl.body||'').replace(/\{dia\}/g, pjDiaSemana(pl.date).toLowerCase()); }
+function pjMapsLink(pl){ return (pl.maps||'').trim(); }
+function pjFileName(pl){
+  const esc = String(currentUser.escalao||'UDB').replace(/[^A-Za-z0-9]+/g,'');
+  return `Plano_de_Jogo_${esc}_${(pl.date||'').replace(/-/g,'')}.pdf`;
+}
+function pjText(pl){
+  let t = `${pl.saud||''}\n\n`;
+  const cab = pjCabecalho(pl); if(cab) t += `ℹ️ ${cab}\n\n`;
+  t += `${pjDiaSemana(pl.date).toUpperCase()} - ${dm(pl.date)}\n\n`;
+  t += `${pl.home||''} 🆚 ${pl.away||''}\n\n`;
+  if(pl.local) t += `📍 Local: ${pl.local}\n`;
+  if(pjMapsLink(pl)) t += `${pjMapsLink(pl)}\n`;
+  t += `\n`;
+  if(pl.hora) t += `⏰ Hora do jogo: ${fmtHora(pl.hora)}\n\n`;
+  if(pl.conc) t += `🚨Concentração:\n🕐${fmtHora(pl.conc)}\n\n`;
+  t += pjCorpo(pl);
+  return t.trim();
+}
+
+function pjBodyLines(text){
+  const emo = /[\p{Extended_Pictographic}\uFE0F\u200D\u203C]/gu;
+  return String(text||'').replace(/\r/g,'').split('\n').map(raw=>{
+    const s = raw.trim();
+    if(!s) return {t:'gap'};
+    const clean = s.replace(emo,'').replace(/\*/g,'').replace(/\s+/g,' ').trim();
+    if(!clean) return {t:'gap'};
+    const first = Array.from(s)[0] || '';
+    if(first === '➡') return {t:'h', text: clean};
+    if(/^[‼🚨]/u.test(s)) return {t:'w', text: clean};
+    if(emo.test(first) || /^[\p{Extended_Pictographic}]/u.test(s)){ emo.lastIndex = 0; return {t:'b', text: clean}; }
+    emo.lastIndex = 0;
+    return {t:'p', text: clean};
+  });
+}
+
+function buildPJPDF(pl){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:'mm', format:'a4'});
+  const W = 210, H = 297, M = 20;
+  const NAVY = [10,31,43], GOLD = [255,212,0], GOLDD = [224,172,0], BLUE = [28,127,163], LIGHT = [92,192,224], TEXT = [30,40,50], GREY = [110,125,135];
+  const crest = document.querySelector('#screenApp header .crest');
+  const addCrest = (x,y,hgt)=>{
+    if(!crest || !crest.src || !crest.naturalWidth) return 0;
+    const w = hgt * crest.naturalWidth / crest.naturalHeight;
+    try{ doc.addImage(crest.src, 'PNG', x, y, w, hgt); }catch(e){ return 0; }
+    return w;
+  };
+  const bigHeader = ()=>{
+    doc.setFillColor(...NAVY); doc.rect(0,0,W,50,'F');
+    doc.setFillColor(...GOLD); doc.rect(0,50,W,3,'F');
+    const cw = addCrest(M, 8, 34);
+    const tx = M + (cw ? cw + 8 : 0);
+    doc.setTextColor(...LIGHT); doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
+    doc.text('UNIÃO DESPORTIVA BEIRIZ', tx, 20);
+    doc.setTextColor(...GOLD); doc.setFontSize(27);
+    doc.text('PLANO DE JOGO', tx, 33);
+    doc.setTextColor(255,255,255); doc.setFont('helvetica','normal'); doc.setFontSize(10.5);
+    if(currentUser.escalao) doc.text(currentUser.escalao, tx, 42);
+  };
+  const smallHeader = ()=>{
+    doc.setFillColor(...NAVY); doc.rect(0,0,W,16,'F');
+    doc.setFillColor(...GOLD); doc.rect(0,16,W,1.6,'F');
+    const cw = addCrest(M, 3, 10);
+    doc.setTextColor(...GOLD); doc.setFont('helvetica','bold'); doc.setFontSize(10);
+    doc.text('PLANO DE JOGO', M + (cw ? cw + 4 : 0), 10);
+  };
+  const footer = (n,total)=>{
+    doc.setDrawColor(...GOLD); doc.setLineWidth(0.8); doc.line(M, H-16, W-M, H-16);
+    doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(8.5);
+    doc.text('União Desportiva Beiriz  ·  Força UDB!', M, H-10);
+    doc.text(`${n}/${total}`, W-M, H-10, {align:'right'});
+  };
+  const pinIcon = (x,y)=>{ doc.setFillColor(...BLUE); doc.circle(x+2.4, y-2.4, 1.9, 'F'); doc.triangle(x+0.7, y-1.4, x+4.1, y-1.4, x+2.4, y+1.4, 'F'); doc.setFillColor(255,255,255); doc.circle(x+2.4, y-2.4, 0.7, 'F'); };
+
+  bigHeader();
+  let y = 63;
+  const limit = H - 26;
+  let restyle = ()=>{};
+  const need = (n)=>{ if(y + n > limit){ doc.addPage(); smallHeader(); y = 32; restyle(); } };
+
+  const cab = pjCabecalho(pl);
+  if(cab){
+    doc.setTextColor(...BLUE); doc.setFont('helvetica','bold'); doc.setFontSize(12.5);
+    doc.splitTextToSize(cab, W-2*M).forEach(l=>{ doc.text(l, M, y); y += 6.5; });
+    y += 3;
+  }
+  doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(21);
+  doc.text(`${pjDiaSemana(pl.date).toUpperCase()}  ·  ${dm(pl.date)}`, M, y);
+  doc.setFillColor(...GOLD); doc.rect(M, y+3, 24, 1.6, 'F');
+  y += 12;
+
+  /* jogo */
+  doc.setFillColor(232,244,250); doc.roundedRect(M-4, y-2, W-2*M+8, 26, 3, 3, 'F');
+  const fit = (txt)=>{ let s = 17; doc.setFont('helvetica','bold'); doc.setFontSize(s); while(doc.getTextWidth(txt) > 64 && s > 9){ s -= 1; doc.setFontSize(s); } };
+  const cy = y + 11.5;
+  doc.setTextColor(...NAVY);
+  fit(pl.home||''); doc.text(pl.home||'', W/2 - 14, cy, {align:'right'});
+  fit(pl.away||''); doc.text(pl.away||'', W/2 + 14, cy, {align:'left'});
+  doc.setFillColor(...GOLD); doc.circle(W/2, cy-2.2, 6, 'F');
+  doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.text('VS', W/2, cy-0.6, {align:'center'});
+  y += 33;
+
+  /* local */
+  if(pl.local || pjMapsLink(pl)){
+    need(24);
+    if(pl.local){
+      pinIcon(M, y);
+      doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.text('LOCAL DO JOGO', M+8, y-1.5);
+      doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(13);
+      const ll = doc.splitTextToSize(pl.local, W-2*M-8);
+      ll.forEach((l,i)=>{ doc.text(l, M+8, y+4.5+i*6); });
+      y += 4.5 + ll.length*6;
+    }
+    if(pjMapsLink(pl)){
+      doc.setTextColor(...BLUE); doc.setFont('helvetica','bold'); doc.setFontSize(11);
+      doc.textWithLink('Ver no Google Maps  >', M+8, y+2, {url: pjMapsLink(pl)});
+      y += 8;
+    }
+    y += 3;
+  }
+
+  /* horas */
+  if(pl.hora || pl.conc){
+    need(32);
+    const bw = (W-2*M-8)/2;
+    const box = (x, label, val, fill, txtc)=>{
+      doc.setFillColor(...fill); doc.roundedRect(x, y, bw, 24, 3, 3, 'F');
+      doc.setTextColor(...txtc); doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.text(label, x+6, y+8);
+      doc.setFontSize(22); doc.text(fmtHora(val)||'—', x+6, y+19);
+    };
+    box(M, 'HORA DO JOGO', pl.hora, NAVY, GOLD);
+    box(M+bw+8, 'CONCENTRAÇÃO', pl.conc, GOLD, NAVY);
+    y += 31;
+  }
+
+  /* texto */
+  restyle = ()=>{ doc.setTextColor(...TEXT); doc.setFont('helvetica','normal'); doc.setFontSize(11.5); };
+  restyle();
+  pjBodyLines(pjCorpo(pl)).forEach(ln=>{
+    if(ln.t==='gap'){ y += 2.4; return; }
+    if(ln.t==='h'){
+      need(14); y += 2;
+      doc.setFillColor(...GOLDD); doc.rect(M, y-1.5, 3, 1.4, 'F'); doc.triangle(M+3, y-2.7, M+3, y+0.1, M+5.6, y-1, 'F');
+      doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.text(ln.text, M+9, y);
+      y += 7; restyle(); return;
+    }
+    if(ln.t==='w'){
+      const lines = doc.splitTextToSize(ln.text, W-2*M-10);
+      const hh = lines.length*6 + 6;
+      need(hh+4);
+      doc.setFillColor(255,248,214); doc.roundedRect(M-2, y-5, W-2*M+4, hh, 2, 2, 'F');
+      doc.setFillColor(...GOLD); doc.rect(M-2, y-5, 2, hh, 'F');
+      doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(11.5);
+      lines.forEach((l,i)=> doc.text(l, M+4, y + i*6));
+      y += hh + 1; restyle(); return;
+    }
+    const indent = ln.t==='b' ? 6 : 0;
+    const lines = doc.splitTextToSize(ln.text, W-2*M-indent);
+    lines.forEach((l,i)=>{
+      need(6.4);
+      if(ln.t==='b' && i===0){ doc.setFillColor(...GOLDD); doc.rect(M+0.5, y-2.6, 2, 2, 'F'); }
+      doc.text(l, M+indent, y); y += 5.7;
+    });
+    y += 0.6;
+  });
+  const total = doc.getNumberOfPages();
+  for(let i=1;i<=total;i++){ doc.setPage(i); footer(i,total); }
+  return doc;
+}
+
+async function runPJShare(kind, pl){
+  const fileName = pjFileName(pl);
+  if(kind==='texto'){
+    closeSheet();
+    const txt = pjText(pl);
+    if(navigator.share){ try{ await navigator.share({text: txt}); return; }catch(e){ if(e && e.name==='AbortError') return; } }
+    window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+    return;
+  }
+  const doc = buildPJPDF(pl);
+  if(kind==='whats'){ closeSheet(); shareOrEmailPDF(doc, fileName); }
+  else if(kind==='down'){ closeSheet(); fallbackDownloadBlob(doc.output('blob'), fileName); }
+  else{
+    openEmailPromptSheet('Enviar plano de jogo por email', async (email)=>{
+      showToast('A gerar PDF e a enviar...');
+      await shareOrEmailPDF(doc, fileName, {
+        toEmail: email,
+        emailSubject: `${currentUser.escalao ? currentUser.escalao + ' — ' : ''}Plano de jogo: ${pl.home||''} vs ${pl.away||''} (${dm(pl.date)})`,
+        emailBody: pjText(pl) + '\n\n(Em anexo o plano de jogo em PDF.)'
+      });
+    }, currentUser.email);
+  }
+}
+function openPJShareSheet(pl){
+  openSheetRaw(`
+    <h2>Enviar plano de jogo</h2>
+    <p style="color:var(--muted);font-size:13.5px;margin-top:-8px;">${escapeHtml(pl.home||'')} vs ${escapeHtml(pl.away||'')} · ${dm(pl.date)}</p>
+    <div class="stack" style="margin-top:8px;">
+      <button class="btn btn-primary" id="pjsMail">Email (PDF)</button>
+      <button class="btn btn-secondary" id="pjsWhats">WhatsApp / outra app (PDF)</button>
+      <button class="btn btn-secondary" id="pjsTexto">WhatsApp: enviar como texto</button>
+      <button class="btn btn-secondary" id="pjsDown">Descarregar PDF</button>
+      <button class="btn btn-ghost" id="pjsClose">Fechar</button>
+    </div>`);
+  document.getElementById('pjsClose').onclick = closeSheet;
+  document.getElementById('pjsMail').onclick = ()=> runPJShare('mail', pl);
+  document.getElementById('pjsWhats').onclick = ()=> runPJShare('whats', pl);
+  document.getElementById('pjsTexto').onclick = ()=> runPJShare('texto', pl);
+  document.getElementById('pjsDown').onclick = ()=> runPJShare('down', pl);
+}
+
+function renderPJList(wrap){
+  const list = getPJs().slice().sort((a,b)=> (b.date||'').localeCompare(a.date||''));
+  wrap.innerHTML = `
+    <button type="button" class="ghost-btn" id="comBack" style="margin-bottom:14px;">← Comunicação</button>
+    <button type="button" class="btn btn-primary" id="pjNew" style="margin-bottom:14px;">+ Novo plano de jogo</button>
+    ${list.length ? `<div class="list">${list.map(pl=>`
+      <div class="card">
+        <div class="card-row"><div class="card-body">
+          <div class="card-title">${escapeHtml(pl.home||'—')} vs ${escapeHtml(pl.away||'—')}</div>
+          <div class="card-sub">${pjDiaSemana(pl.date)}, ${formatDatePT(pl.date)}${pl.hora ? ' · ' + fmtHora(pl.hora) : ''}</div>
+          ${pjCabecalho(pl) ? `<div class="card-sub" style="margin-top:4px;">${escapeHtml(pjCabecalho(pl))}</div>` : ''}
+        </div>
+        <button class="icon-btn del" data-del="${pl.id}" aria-label="Eliminar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        </button></div>
+        <div class="card-actions">
+          <button class="pill-btn pill-open" data-edit="${pl.id}" style="flex:1;">Editar</button>
+          <button class="pill-btn pill-send" data-send="${pl.id}" style="flex:1;">Enviar</button>
+        </div></div>`).join('')}</div>`
+      : `<div class="empty-state"><div class="big">🧩</div><p>Ainda não há planos de jogo.<br>Carrega em “Novo plano de jogo” para criar o primeiro.</p></div>`}`;
+  document.getElementById('comBack').onclick = ()=>{ comView = 'menu'; render(); };
+  document.getElementById('pjNew').onclick = ()=> openPJEditor(null);
+  wrap.querySelectorAll('[data-edit]').forEach(b=> b.onclick = ()=> openPJEditor(b.dataset.edit));
+  wrap.querySelectorAll('[data-send]').forEach(b=> b.onclick = ()=>{ const pl = getPJs().find(x=>x.id===b.dataset.send); if(pl) openPJShareSheet(pl); });
+  wrap.querySelectorAll('[data-del]').forEach(b=> b.onclick = async ()=>{
+    userData.settings.planosJogo = getPJs().filter(x=>x.id!==b.dataset.del);
+    render();
+    try{ await saveUserData(); showToast('Plano eliminado'); }catch(e){ showToast('Falha ao guardar', true); }
+  });
+}
+
+function openPJEditor(id){
+  const existing = id ? getPJs().find(x=>x.id===id) : null;
+  const comps0 = getCompeticoes();
+  const last = getPJs().slice().sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0];
+  const pl = existing || {
+    id:uid(), compId: last ? last.compId : (comps0[0] ? comps0[0].id : ''), compName:'', compKind:'campeonato',
+    jornada:'', saud:pjSaudacao(), date:todayISO(), home:'', away:'', local:'', maps:'', hora:'', conc:'',
+    body:(userData.settings && userData.settings.planoJogoModelo) || PJ_TEXTO_PADRAO, createdAt:Date.now(), updatedAt:Date.now()
+  };
+  if(!existing){
+    const cc = comps0.find(c=>c.id===pl.compId); if(cc){ pl.compName = cc.name; pl.compKind = cc.kind; }
+    pl.home = 'Beiriz';
+  }
+  let inList = !!existing;
+  const val = (i)=> document.getElementById(i).value;
+  function read(){
+    pl.jornada = val('pjJornada').trim(); pl.saud = val('pjSaud');
+    pl.date = val('pjDate') || pl.date; pl.home = val('pjHome').trim(); pl.away = val('pjAway').trim();
+    pl.local = val('pjLocal').trim(); pl.maps = val('pjMaps').trim();
+    pl.hora = val('pjHora'); pl.conc = val('pjConc'); pl.body = val('pjBody'); pl.updatedAt = Date.now();
+  }
+  function compOptions(){
+    const cs = getCompeticoes();
+    return `<option value="">— escolher —</option>` + cs.map(c=>`<option value="${c.id}" ${c.id===pl.compId?'selected':''}>${c.kind==='taca'?'🏆':'📋'} ${escapeHtml(c.name)}</option>`).join('');
+  }
+  function paintComp(){
+    const box = document.getElementById('pjCompBox');
+    const cur = getCompeticoes().find(c=>c.id===pl.compId);
+    const isTaca = cur && cur.kind==='taca';
+    box.innerHTML = `
+      <select id="pjComp">${compOptions()}</select>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+        <button type="button" class="ghost-btn" id="pjCompNew">+ Nova competição</button>
+        ${cur ? '<button type="button" class="ghost-btn" id="pjCompDel">Eliminar esta competição</button>' : ''}
+      </div>
+      <div id="pjCompForm" style="display:none;margin-top:10px;" class="plan-row">
+        <div class="field-label" style="margin-top:0;">Nome da competição</div>
+        <input type="text" id="pjCName" placeholder="Ex.: Liga Póvoa de Infantis (S13) da AFP">
+        <div class="field-label">Tipo</div>
+        <select id="pjCKind"><option value="campeonato">Campeonato</option><option value="taca">Taça</option></select>
+        <button type="button" class="btn btn-primary" id="pjCSave" style="margin-top:10px;">Guardar competição</button>
+      </div>
+      ${cur ? `<div class="field-label">${isTaca ? 'Fase / eliminatória' : 'Jornada (número)'}</div>
+        <input type="${isTaca?'text':'number'}" id="pjJornada" ${isTaca?'':'min="1"'} placeholder="${isTaca?'Ex.: Oitavos de final':'Ex.: 5'}" value="${escapeHtml(pl.jornada||'')}">`
+      : `<input type="hidden" id="pjJornada" value="${escapeHtml(pl.jornada||'')}">`}`;
+    document.getElementById('pjComp').onchange = (e)=>{
+      read(); pl.compId = e.target.value;
+      const c = getCompeticoes().find(x=>x.id===pl.compId);
+      pl.compName = c ? c.name : ''; pl.compKind = c ? c.kind : 'campeonato';
+      if(c) pl.jornada = ''; paintComp();
+    };
+    document.getElementById('pjCompNew').onclick = ()=>{ const f = document.getElementById('pjCompForm'); f.style.display = f.style.display==='none' ? '' : 'none'; };
+    document.getElementById('pjCSave').onclick = async ()=>{
+      const name = val('pjCName').trim(); if(!name){ showToast('Escreve o nome da competição', true); return; }
+      read();
+      const c = {id:uid(), name, kind: val('pjCKind')};
+      getCompeticoes().push(c);
+      pl.compId = c.id; pl.compName = c.name; pl.compKind = c.kind; pl.jornada = '';
+      try{ await saveUserData(); showToast('Competição guardada'); }catch(e){ showToast('Falha ao guardar', true); }
+      paintComp();
+    };
+    const del = document.getElementById('pjCompDel');
+    if(del) del.onclick = async ()=>{
+      read();
+      userData.settings.competicoes = getCompeticoes().filter(c=>c.id!==pl.compId);
+      pl.compId = ''; pl.compName = ''; pl.jornada = '';
+      try{ await saveUserData(); showToast('Competição eliminada'); }catch(e){ showToast('Falha ao guardar', true); }
+      paintComp();
+    };
+  }
+  openSheetRaw(`
+    <h2>${existing ? 'Editar plano de jogo' : 'Novo plano de jogo'}</h2>
+    <div class="field-label">Saudação</div>
+    <input type="text" id="pjSaud" value="${escapeHtml(pl.saud)}">
+    <div class="field-label">Competição</div>
+    <div id="pjCompBox"></div>
+    <div class="field-label">Dia do jogo</div>
+    <input type="date" id="pjDate" value="${pl.date}">
+    <div id="pjDow" class="card-sub" style="margin-top:4px;"></div>
+    <div class="field-label">Equipas</div>
+    <div class="plan-two">
+      <input type="text" id="pjHome" placeholder="Equipa da casa" value="${escapeHtml(pl.home)}">
+      <input type="text" id="pjAway" placeholder="Equipa de fora" value="${escapeHtml(pl.away)}">
+    </div>
+    <button type="button" class="ghost-btn" id="pjSwap" style="margin-top:8px;">⇄ Trocar casa / fora</button>
+    <div class="field-label">Local do jogo</div>
+    <input type="text" id="pjLocal" placeholder="Ex.: Parque Desportivo de Navais" value="${escapeHtml(pl.local)}">
+    <div class="field-label">Link do Google Maps</div>
+    <input type="text" id="pjMaps" placeholder="Cola aqui o link" value="${escapeHtml(pl.maps)}">
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+      <button type="button" class="ghost-btn" id="pjOpenMaps">🗺️ Procurar no Google Maps</button>
+      <button type="button" class="ghost-btn" id="pjGenMaps">Criar link pelo nome</button>
+    </div>
+    <div class="card-sub" style="margin-top:6px;">No Google Maps carrega em Partilhar → Copiar link e cola-o acima.</div>
+    <div class="plan-two">
+      <div><div class="field-label">Hora do jogo</div><input type="time" id="pjHora" value="${escapeHtml(pl.hora)}"></div>
+      <div><div class="field-label">Hora da concentração</div><input type="time" id="pjConc" value="${escapeHtml(pl.conc)}"></div>
+    </div>
+    <div class="field-label">Restante texto</div>
+    <textarea id="pjBody" class="com-text" style="min-height:300px;">${escapeHtml(pl.body)}</textarea>
+    <div class="card-sub" style="margin-top:4px;">{dia} é trocado pelo dia da semana do jogo. Podes mudar o texto à vontade.</div>
+    <button type="button" class="ghost-btn" id="pjSaveModel" style="margin-top:8px;">Guardar este texto como padrão</button>
+    <div class="stack" style="margin-top:14px;">
+      <button class="btn btn-primary" id="pjSave">Guardar</button>
+      <button class="btn btn-secondary" id="pjMail">Email (PDF)</button>
+      <button class="btn btn-secondary" id="pjWhats">WhatsApp / outra app (PDF)</button>
+      <button class="btn btn-secondary" id="pjTexto">WhatsApp: enviar como texto</button>
+      <button class="btn btn-secondary" id="pjDown">Descarregar PDF</button>
+      <button class="btn btn-ghost" id="pjClose">Fechar</button>
+    </div>`);
+  paintComp();
+  const dow = ()=>{ const d = val('pjDate'); document.getElementById('pjDow').textContent = d ? pjDiaSemana(d) + ', ' + formatDatePT(d) : ''; };
+  dow(); document.getElementById('pjDate').onchange = dow;
+  document.getElementById('pjSwap').onclick = ()=>{ const a = document.getElementById('pjHome'), b = document.getElementById('pjAway'); const t = a.value; a.value = b.value; b.value = t; };
+  document.getElementById('pjOpenMaps').onclick = ()=>{
+    const q = val('pjLocal').trim();
+    window.open(q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : 'https://www.google.com/maps', '_blank');
+  };
+  document.getElementById('pjGenMaps').onclick = ()=>{
+    const q = val('pjLocal').trim(); if(!q){ showToast('Escreve primeiro o local', true); return; }
+    document.getElementById('pjMaps').value = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+  };
+  document.getElementById('pjSaveModel').onclick = async ()=>{
+    userData.settings.planoJogoModelo = val('pjBody');
+    try{ await saveUserData(); showToast('Texto padrão guardado'); }catch(e){ showToast('Falha ao guardar', true); }
+  };
+  const persist = async ()=>{
+    read();
+    if(!inList){ getPJs().push(pl); inList = true; }
+    try{ await saveUserData(); return true; }catch(e){ showToast('Falha ao guardar — verifica a ligação', true); return false; }
+  };
+  const ok = ()=>{ read(); if(!pl.home && !pl.away){ showToast('Escreve o nome das equipas', true); return false; } return true; };
+  document.getElementById('pjClose').onclick = ()=>{ closeSheet(); render(); };
+  document.getElementById('pjSave').onclick = async ()=>{ if(!ok()) return; if(await persist()){ closeSheet(); render(); showToast('Plano guardado'); } };
+  [['Mail','mail'],['Whats','whats'],['Texto','texto'],['Down','down']].forEach(([n,k])=>{
+    document.getElementById('pj'+n).onclick = async ()=>{ if(!ok()) return; await persist(); runPJShare(k, pl); };
+  });
+}
 
 /* ===================================================================
    MENU 1 — GESTÃO PLANTEL
