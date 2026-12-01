@@ -967,7 +967,7 @@ function renderComunicacao(wrap){
     return;
   }
   const items = [
-    {id:'comunicado', icon:'📄', label:'Comunicado', sub:'Avisos importantes em PDF'},
+    {id:'comunicado', icon:'📄', label:'Comunicado', sub:'Cartaz com avisos importantes'},
     {id:'semanal', icon:'🗓️', label:'Plano Semanal', sub:'Treinos da semana'},
     {id:'jogo', icon:'🧩', label:'Plano de Jogo', sub:'Organização para o jogo'}
   ];
@@ -996,7 +996,7 @@ function renderComunicadoList(wrap){
         </button></div>
         <div class="card-actions">
           <button class="pill-btn pill-open" data-edit="${c.id}" style="flex:1;">Editar</button>
-          <button class="pill-btn pill-send" data-send="${c.id}" style="flex:1;">Enviar PDF</button>
+          <button class="pill-btn pill-send" data-send="${c.id}" style="flex:1;">Enviar cartaz</button>
         </div>
       </div>`).join('')}</div>`
       : `<div class="empty-state"><div class="big">📄</div><p>Ainda não há comunicados.<br>Carrega em “Novo comunicado” para criar o primeiro.</p></div>`}`;
@@ -1016,96 +1016,160 @@ function renderComunicadoList(wrap){
 function comFileName(c){
   const slug = String(c.title||'comunicado').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,40) || 'comunicado';
   const esc = String(currentUser.escalao||'UDB').replace(/[^A-Za-z0-9]+/g,'');
-  return `Comunicado_${esc}_${c.date||todayISO()}_${slug}.pdf`;
+  return `Comunicado_${esc}_${c.date||todayISO()}_${slug}.png`;
 }
 
-function buildComunicadoPDF(c){
-  const { jsPDF } = window.jspdf;
-  const doc = new jsPDF({unit:'mm', format:'a4'});
-  const W = 210, H = 297, M = 20;
-  const NAVY = [10,31,43], GOLD = [255,212,0], BLUE = [28,127,163], LIGHT = [92,192,224], TEXT = [30,40,50], GREY = [110,125,135];
-  const crest = document.querySelector('#screenApp header .crest');
-  const addCrest = (x,y,hgt)=>{
-    if(!crest || !crest.src || !crest.naturalWidth) return 0;
-    const w = hgt * crest.naturalWidth / crest.naturalHeight;
-    try{ doc.addImage(crest.src, 'PNG', x, y, w, hgt); }catch(e){ return 0; }
-    return w;
-  };
-  const firstPageHeader = ()=>{
-    doc.setFillColor(...NAVY); doc.rect(0,0,W,50,'F');
-    doc.setFillColor(...GOLD); doc.rect(0,50,W,3,'F');
-    const cw = addCrest(M, 8, 34);
-    const tx = M + (cw ? cw + 8 : 0);
-    doc.setTextColor(...LIGHT); doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
-    doc.text('UNIÃO DESPORTIVA BEIRIZ', tx, 20);
-    doc.setTextColor(...GOLD); doc.setFontSize(30);
-    doc.text('COMUNICADO', tx, 34);
-    doc.setTextColor(255,255,255); doc.setFont('helvetica','normal'); doc.setFontSize(10);
-    const sub = [currentUser.escalao, longDatePT(c.date)].filter(Boolean).join('  ·  ');
-    if(sub) doc.text(sub, tx, 42);
-  };
-  const smallHeader = ()=>{
-    doc.setFillColor(...NAVY); doc.rect(0,0,W,16,'F');
-    doc.setFillColor(...GOLD); doc.rect(0,16,W,1.6,'F');
-    const cw = addCrest(M, 3, 10);
-    doc.setTextColor(...GOLD); doc.setFont('helvetica','bold'); doc.setFontSize(10);
-    doc.text('COMUNICADO', M + (cw ? cw + 4 : 0), 10);
-  };
-  const footer = (n, total)=>{
-    doc.setDrawColor(...GOLD); doc.setLineWidth(0.8); doc.line(M, H-16, W-M, H-16);
-    doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(8.5);
-    doc.text('União Desportiva Beiriz  ·  Força UDB!', M, H-10);
-    doc.text(`${n}/${total}`, W-M, H-10, {align:'right'});
-  };
-
-  firstPageHeader();
-  let y = 68;
-  const limit = H - 26;
-  let restyle = ()=>{};
-  const ensure = (need)=>{ if(y + need > limit){ doc.addPage(); smallHeader(); y = 32; restyle(); } };
-
-  if(c.title){
-    restyle = ()=>{ doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(17); };
-    restyle();
-    const tl = doc.splitTextToSize(c.title, W - 2*M);
-    tl.forEach(line=>{ ensure(8); doc.text(line, M, y); y += 8; });
-    doc.setFillColor(...GOLD); doc.rect(M, y-3, 24, 1.6, 'F');
-    y += 8;
-  }
-  restyle = ()=>{ doc.setTextColor(...TEXT); doc.setFont('helvetica','normal'); doc.setFontSize(11.5); };
-  restyle();
-  const paras = String(c.body||'').replace(/\r/g,'').split('\n');
-  paras.forEach(par=>{
-    if(!par.trim()){ y += 4; return; }
-    doc.splitTextToSize(par, W - 2*M).forEach(line=>{ ensure(6.2); doc.text(line, M, y); y += 6.2; });
-    y += 1.5;
+/* cartaz do comunicado (imagem 1080x1350, mesmo estilo do cartaz dos convocados) */
+function wrapAll(ctx, text, maxW){
+  const out = [];
+  const words = String(text).split(/\s+/).filter(Boolean);
+  let cur = '';
+  words.forEach(w=>{
+    const test = cur ? cur + ' ' + w : w;
+    if(!cur || ctx.measureText(test).width <= maxW) cur = test; else { out.push(cur); cur = w; }
   });
-  if(c.sign){
-    restyle = ()=>{};
-    ensure(30); y += 8;
-    doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(10.5);
-    doc.text('Com os melhores cumprimentos,', M, y); y += 7;
-    doc.setTextColor(...BLUE); doc.setFont('helvetica','bold'); doc.setFontSize(11.5);
-    doc.splitTextToSize(c.sign, W - 2*M).forEach(line=>{ doc.text(line, M, y); y += 6; });
+  if(cur) out.push(cur);
+  return out;
+}
+function drawComunicadoPoster(canvas, c, crest){
+  const ctx = canvas.getContext('2d');
+  if(!ctx) return {overflow:false};
+  const W = POSTER_W, H = POSTER_H, M = 72;
+  const GOLD = '#ffd400', BLUE = '#5cc0e0', WHITE = '#f4fbff';
+  ctx.clearRect(0, 0, W, H);
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#05121a'); bg.addColorStop(0.55, '#0a2233'); bg.addColorStop(1, '#06151f');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const glow = ctx.createRadialGradient(W*0.92, 0, 0, W*0.92, 0, 700);
+  glow.addColorStop(0, 'rgba(92,192,224,0.17)'); glow.addColorStop(1, 'rgba(92,192,224,0)');
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+  const glow2 = ctx.createRadialGradient(0, H*0.55, 0, 0, H*0.55, 700);
+  glow2.addColorStop(0, 'rgba(92,192,224,0.10)'); glow2.addColorStop(1, 'rgba(92,192,224,0)');
+  ctx.fillStyle = glow2; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(92,192,224,0.07)'; ctx.lineWidth = 2;
+  [[-100,420,520,-100],[-100,760,860,-100],[200,H+80,W+80,380],[-80,1100,640,H+100]].forEach(l=>{
+    ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(l[2], l[3]); ctx.stroke();
+  });
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+
+  let tx = M;
+  if(crest && crest.width){
+    const ch = 124, cw = ch * crest.width / crest.height;
+    ctx.drawImage(crest, M, 46, cw, ch);
+    tx = M + cw + 28;
   }
-  const total = doc.getNumberOfPages();
-  for(let i=1;i<=total;i++){ doc.setPage(i); footer(i,total); }
-  return doc;
+  ctx.fillStyle = WHITE; ctx.font = `bold 44px ${POSTER_FONT}`;
+  ctx.fillText('UNIÃO DESPORTIVA', tx, 100);
+  ctx.fillText('DE BEIRIZ', tx, 150);
+  const esc = currentUser && currentUser.escalao;
+  if(esc){
+    const label = esc.toUpperCase(), padX = 30, maxW = 300 - 2*padX;
+    fitFont(ctx, label, 'bold', maxW, 46, 24);
+    const txt = ellipsize(ctx, label, maxW);
+    const bw = ctx.measureText(txt).width + 2*padX, bh = 78, bx = W - M - bw, by = 70, r = 18;
+    ctx.fillStyle = GOLD;
+    ctx.beginPath();
+    ctx.moveTo(bx + r, by); ctx.lineTo(bx + bw - r, by); ctx.arcTo(bx + bw, by, bx + bw, by + r, r);
+    ctx.lineTo(bx + bw, by + bh - r); ctx.arcTo(bx + bw, by + bh, bx + bw - r, by + bh, r);
+    ctx.lineTo(bx + r, by + bh); ctx.arcTo(bx, by + bh, bx, by + bh - r, r);
+    ctx.lineTo(bx, by + r); ctx.arcTo(bx, by, bx + r, by, r); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#06141d'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(txt, bx + bw/2, by + bh/2 + 2);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  }
+  ctx.fillStyle = GOLD; ctx.fillRect(M, 204, 96, 8);
+
+  /* título */
+  ctx.fillStyle = GOLD;
+  fitFont(ctx, 'COMUNICADO', 'italic bold', W - 2*M, 108, 70);
+  ctx.fillText('COMUNICADO', M, 316);
+  let y = 366;
+  if(c.date){
+    ctx.fillStyle = BLUE; ctx.font = `bold 28px ${POSTER_FONT}`;
+    ctx.fillText(longDatePT(c.date).toUpperCase(), M, y + 10);
+    y += 62;
+  }
+
+  /* assunto */
+  if(c.title){
+    ctx.fillStyle = WHITE;
+    let size = 58; ctx.font = `bold ${size}px ${POSTER_FONT}`;
+    let lines = wrapAll(ctx, c.title, W - 2*M);
+    while(lines.length > 3 && size > 34){ size -= 4; ctx.font = `bold ${size}px ${POSTER_FONT}`; lines = wrapAll(ctx, c.title, W - 2*M); }
+    if(lines.length > 3){ lines = lines.slice(0,3); lines[2] = ellipsize(ctx, lines[2] + '…', W - 2*M); }
+    lines.forEach((ln,i)=> ctx.fillText(ln, M, y + 40 + i*(size*1.2)));
+    y += 40 + (lines.length-1)*(size*1.2) + 36;
+  }
+  ctx.fillStyle = 'rgba(255,212,0,0.55)'; ctx.fillRect(M, y, W - 2*M, 3);
+  y += 44;
+
+  /* texto: usa o maior tamanho que cabe */
+  const hasSign = !!c.sign;
+  const bottom = hasSign ? 1156 : 1226;
+  const avail = bottom - y;
+  const paras = String(c.body||'').replace(/\r/g,'').split('\n');
+  let overflow = false, chosen = null;
+  for(let size = 42; size >= 24; size -= 2){
+    ctx.font = `${size}px ${POSTER_FONT}`;
+    const lineH = size * 1.4;
+    const rows = [];
+    paras.forEach(par=>{
+      if(!par.trim()){ rows.push(null); return; }
+      wrapAll(ctx, par, W - 2*M).forEach(l=> rows.push(l));
+    });
+    const hgt = rows.reduce((s,r)=> s + (r === null ? lineH*0.5 : lineH), 0);
+    if(hgt <= avail || size === 24){ chosen = {size, lineH, rows, hgt}; overflow = hgt > avail; break; }
+  }
+  if(chosen){
+    ctx.fillStyle = 'rgba(244,251,255,0.94)'; ctx.font = `${chosen.size}px ${POSTER_FONT}`;
+    let yy = y;
+    for(const r of chosen.rows){
+      if(r === null){ yy += chosen.lineH*0.5; continue; }
+      if(yy + chosen.lineH > bottom + chosen.lineH*0.4) break;
+      ctx.fillText(r, M, yy + chosen.size);
+      yy += chosen.lineH;
+    }
+  }
+
+  /* assinatura */
+  if(hasSign){
+    ctx.fillStyle = 'rgba(244,251,255,0.14)'; ctx.fillRect(M, 1176, W - 2*M, 2);
+    ctx.fillStyle = GOLD;
+    fitFont(ctx, c.sign, 'bold', W - 2*M, 34, 20);
+    ctx.fillText(ellipsize(ctx, c.sign, W - 2*M), M, 1226);
+  }
+  /* rodapé */
+  ctx.fillStyle = GOLD; ctx.textAlign = 'center';
+  ctx.font = `italic bold 62px ${POSTER_FONT}`;
+  ctx.fillText('Força UDB!', W/2, 1306);
+  ctx.textAlign = 'left';
+  return {overflow};
+}
+async function comPosterCanvas(c){
+  const canvas = document.createElement('canvas');
+  canvas.width = POSTER_W; canvas.height = POSTER_H;
+  drawComunicadoPoster(canvas, c, await loadCrest());
+  return canvas;
 }
 
 async function runComShare(kind, c){
-  const doc = buildComunicadoPDF(c);
+  const canvas = await comPosterCanvas(c);
   const fileName = comFileName(c);
-  if(kind === 'whats'){ closeSheet(); shareOrEmailPDF(doc, fileName); }
-  else if(kind === 'down'){ closeSheet(); fallbackDownloadBlob(doc.output('blob'), fileName); }
+  const blob = canvasToPngBlob(canvas);
+  if(kind === 'whats'){ closeSheet(); shareImageFile(blob, fileName); }
+  else if(kind === 'down'){ closeSheet(); fallbackDownloadBlob(blob, fileName); }
   else{
     openEmailPromptSheet('Enviar comunicado por email', async (email)=>{
-      showToast('A gerar PDF e a enviar...');
-      await shareOrEmailPDF(doc, fileName, {
-        toEmail: email,
-        emailSubject: `${currentUser.escalao ? currentUser.escalao + ' — ' : ''}Comunicado${c.title ? ': ' + c.title : ''}`,
-        emailBody: `${c.title ? c.title + '\n\n' : ''}${c.body || ''}\n\n${c.sign || ''}\n\n(Em anexo o comunicado em PDF.)`
-      });
+      showToast('A enviar...');
+      try{
+        await sendMail({
+          to: email,
+          subject: `${currentUser.escalao ? currentUser.escalao + ' — ' : ''}Comunicado${c.title ? ': ' + c.title : ''}`,
+          bodyText: `${c.title ? c.title + '\n\n' : ''}${c.body || ''}\n\n${c.sign || ''}\n\n(Em anexo o cartaz do comunicado.)`,
+          attachment: {filename: fileName, mimeType:'image/png', base64Data: canvas.toDataURL('image/png').split(',')[1]}
+        });
+        showToast('Email enviado para ' + email);
+      }catch(e){ console.error(e); showToast('Falha ao enviar email', true); }
     }, currentUser.email);
   }
 }
@@ -1115,9 +1179,9 @@ function openComShareSheet(c){
     <h2>Enviar comunicado</h2>
     <p style="color:var(--muted);font-size:13.5px;margin-top:-8px;">${escapeHtml(c.title || 'Sem assunto')} · ${formatDatePT(c.date)}</p>
     <div class="stack" style="margin-top:8px;">
-      <button class="btn btn-primary" id="csMail">Email (PDF)</button>
-      <button class="btn btn-secondary" id="csWhats">WhatsApp / outra app (PDF)</button>
-      <button class="btn btn-secondary" id="csDown">Descarregar PDF</button>
+      <button class="btn btn-primary" id="csWhats">WhatsApp / outra app (cartaz)</button>
+      <button class="btn btn-secondary" id="csMail">Email (cartaz)</button>
+      <button class="btn btn-secondary" id="csDown">Descarregar imagem</button>
       <button class="btn btn-ghost" id="csClose">Fechar</button>
     </div>`);
   document.getElementById('csClose').onclick = closeSheet;
@@ -1140,11 +1204,14 @@ function openComunicadoEditor(id){
     <textarea id="coBody" class="com-text" placeholder="Escreve aqui o comunicado...">${escapeHtml(c.body)}</textarea>
     <div class="field-label">Assinatura</div>
     <input type="text" id="coSign" value="${escapeHtml(c.sign)}">
+    <div class="field-label">Pré-visualização do cartaz</div>
+    <canvas id="coCanvas" width="${POSTER_W}" height="${POSTER_H}" style="width:100%;height:auto;border-radius:14px;border:1px solid rgba(255,255,255,0.1);"></canvas>
+    <div class="card-sub" id="coWarn" style="color:var(--danger);display:none;margin-top:6px;">O texto é muito grande e não cabe todo no cartaz. Encurta-o.</div>
     <div class="stack" style="margin-top:14px;">
       <button class="btn btn-primary" id="coSave">Guardar</button>
-      <button class="btn btn-secondary" id="coMail">Email (PDF)</button>
-      <button class="btn btn-secondary" id="coWhats">WhatsApp / outra app (PDF)</button>
-      <button class="btn btn-secondary" id="coDown">Descarregar PDF</button>
+      <button class="btn btn-secondary" id="coWhats">WhatsApp / outra app (cartaz)</button>
+      <button class="btn btn-secondary" id="coMail">Email (cartaz)</button>
+      <button class="btn btn-secondary" id="coDown">Descarregar imagem</button>
       <button class="btn btn-ghost" id="coCancel">Fechar</button>
     </div>`);
   const read = ()=>{
@@ -1154,6 +1221,20 @@ function openComunicadoEditor(id){
     c.sign = document.getElementById('coSign').value.trim();
     c.updatedAt = Date.now();
   };
+  let redrawT = null;
+  const redraw = async ()=>{
+    const cv = document.getElementById('coCanvas'); if(!cv) return;
+    read();
+    const crest = await loadCrest();
+    if(document.getElementById('coCanvas') !== cv) return;
+    const r = drawComunicadoPoster(cv, c, crest);
+    document.getElementById('coWarn').style.display = r.overflow ? '' : 'none';
+  };
+  ['coTitle','coDate','coBody','coSign'].forEach(i=>{
+    const el = document.getElementById(i);
+    el.oninput = el.onchange = ()=>{ clearTimeout(redrawT); redrawT = setTimeout(redraw, 250); };
+  });
+  redraw();
   const persist = async ()=>{
     read();
     if(!inList){ getComunicados().push(c); inList = true; }
@@ -1165,8 +1246,7 @@ function openComunicadoEditor(id){
     if(!needText()) return;
     if(await persist()){ closeSheet(); render(); showToast('Comunicado guardado'); }
   };
-  ['Mail:mail','Whats:whats','Down:down'].forEach(s=>{
-    const [n,k] = s.split(':');
+  [['Mail','mail'],['Whats','whats'],['Down','down']].forEach(([n,k])=>{
     document.getElementById('co'+n).onclick = async ()=>{
       if(!needText()) return;
       await persist();
