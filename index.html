@@ -73,6 +73,16 @@ header{
 .htxt .club{font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:var(--blue);font-weight:700;}
 .htxt h1{margin:1px 0 0 0;font-size:16.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .htxt h1 span{color:var(--gold);}
+.htxt h1{display:flex;align-items:center;gap:7px;}
+.htxt h1 .ht{overflow:hidden;text-overflow:ellipsis;min-width:0;}
+.htxt h1 .epoca-pill{flex-shrink:0;font-size:10.5px;font-weight:800;color:var(--gold);border:1px solid var(--gold);border-radius:99px;padding:2px 8px;line-height:1.3;}
+.ep-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line,#ffffff1f);}
+.ep-row:last-child{border-bottom:0;}
+.ep-row .ep-n{flex:1;min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;}
+.ep-row .ep-k{font-size:12px;color:var(--muted);}
+.ep-logo{width:34px;height:34px;border-radius:8px;background:#ffffff14;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;font-size:18px;}
+.ep-logo img{width:100%;height:100%;object-fit:contain;}
+.ep-x{background:none;border:0;color:var(--muted);font-size:18px;cursor:pointer;padding:4px 8px;}
 .logout-btn{
   width:38px;height:38px;border-radius:11px;border:none;background:var(--card);color:var(--muted);
   display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;
@@ -722,14 +732,14 @@ async function enterAdminMode(){
     currentUser = chosen;
     showToast('A carregar dados de ' + chosen.username + '...');
     try{ await loadUserData(chosen.username); }catch(e){ showToast('Falha ao carregar os dados', true); return; }
-    document.getElementById('headerTitle').innerHTML = `${escapeHtml(currentUser.escalao)} <span>·</span> Gestão`;
+    updateHeaderTitle();
     render();
   };
 }
 
 function enterApp(){
   document.getElementById('adminSwitchWrap').style.display = isAdminSession ? 'block' : 'none';
-  document.getElementById('headerTitle').innerHTML = `${escapeHtml(currentUser.escalao)} <span>·</span> Gestão`;
+  updateHeaderTitle();
   currentTab = 'inicio';
   showScreen('screenApp');
   render();
@@ -1665,6 +1675,34 @@ const PJ_TEXTO_PADRAO = `⚠️ Pontualidade é fundamental!
 
 💪 Obrigado a todos e até {dia}`;
 
+function getEpoca(){
+  const e = userData && userData.settings && userData.settings.epoca;
+  return e || seasonOf(todayISO());
+}
+function updateHeaderTitle(){
+  const el = document.getElementById('headerTitle'); if(!el || !currentUser) return;
+  el.innerHTML = `<span class="ht">${escapeHtml(currentUser.escalao)} <span>·</span> Gestão</span><span class="epoca-pill" title="Época ${escapeHtml(getEpoca())}">${escapeHtml(getEpoca().replace(/^(\d{4})\/\d{2}(\d{2})$/,'$1/$2'))}</span>`;
+}
+const COMP_KINDS = {campeonato:{ico:'📋',nome:'Campeonato'}, taca:{ico:'🏆',nome:'Taça'}, torneio:{ico:'🥇',nome:'Torneio'}, amigavel:{ico:'🤝',nome:'Jogo amigável'}};
+function compKindOptions(sel){ return Object.keys(COMP_KINDS).map(k=>`<option value="${k}" ${k===sel?'selected':''}>${COMP_KINDS[k].nome}</option>`).join(''); }
+function getAdversarios(){
+  if(!userData.settings) userData.settings = {};
+  if(!Array.isArray(userData.settings.adversarios)) userData.settings.adversarios = [];
+  return userData.settings.adversarios;
+}
+function adversariosNomes(){
+  const seen = {}, out = [];
+  getAdversarios().concat((userData.games||[]).map(g=>({name:g.opponent}))).forEach(a=>{
+    const n = String(a.name||'').trim(), k = oppKey(n);
+    if(n && !seen[k]){ seen[k] = 1; out.push(n); }
+  });
+  return out.sort((a,b)=>a.localeCompare(b,'pt'));
+}
+function oppDatalistHtml(){ return `<datalist id="oppList">${adversariosNomes().map(n=>`<option value="${escapeHtml(n)}">`).join('')}</datalist>`; }
+function addAdversario(name){
+  const n = String(name||'').trim(); if(!n) return;
+  if(!getAdversarios().some(a=>oppKey(a.name)===oppKey(n))) getAdversarios().push({id:uid(), name:n});
+}
 function getPJs(){
   if(!userData.settings) userData.settings = {};
   if(!Array.isArray(userData.settings.planosJogo)) userData.settings.planosJogo = [];
@@ -1684,7 +1722,7 @@ function pjSaudacao(){ const hr = new Date().getHours(); return hr<12 ? 'Bom dia
 function pjCabecalho(pl){
   const nome = pl.compName || '';
   if(!nome && !pl.jornada) return '';
-  if(pl.compKind === 'taca') return [pl.jornada, nome].filter(Boolean).join(' — ');
+  if(pl.compKind && pl.compKind !== 'campeonato') return [pl.jornada, nome].filter(Boolean).join(' — ');
   return `${pl.jornada ? pl.jornada + 'ª jornada do ' : ''}campeonato${nome ? ' da ' + nome : ''}`.replace(/^campeonato/, 'Campeonato');
 }
 function pjCorpo(pl){ return String(pl.body||'').replace(/\{dia\}/g, pjDiaSemana(pl.date).toLowerCase()); }
@@ -1925,13 +1963,13 @@ function openPJEditor(id){
     pl.hora = val('pjHora'); pl.conc = val('pjConc'); pl.body = val('pjBody'); pl.updatedAt = Date.now();
   }
   function compOptions(){
-    const cs = getCompeticoes();
-    return `<option value="">— escolher —</option>` + cs.map(c=>`<option value="${c.id}" ${c.id===pl.compId?'selected':''}>${c.kind==='taca'?'🏆':'📋'} ${escapeHtml(c.name)}</option>`).join('');
+    const cs = getCompeticoes().filter(c=>!c.season || c.season===getEpoca() || c.id===pl.compId);
+    return `<option value="">— escolher —</option>` + cs.map(c=>`<option value="${c.id}" ${c.id===pl.compId?'selected':''}>${(COMP_KINDS[c.kind]||COMP_KINDS.campeonato).ico} ${escapeHtml(c.name)}</option>`).join('');
   }
   function paintComp(){
     const box = document.getElementById('pjCompBox');
     const cur = getCompeticoes().find(c=>c.id===pl.compId);
-    const isTaca = cur && cur.kind==='taca';
+    const isTaca = cur && cur.kind && cur.kind!=='campeonato';
     box.innerHTML = `
       <select id="pjComp">${compOptions()}</select>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
@@ -1942,10 +1980,10 @@ function openPJEditor(id){
         <div class="field-label" style="margin-top:0;">Nome da competição</div>
         <input type="text" id="pjCName" placeholder="Ex.: Liga Póvoa de Infantis (S13) da AFP">
         <div class="field-label">Tipo</div>
-        <select id="pjCKind"><option value="campeonato">Campeonato</option><option value="taca">Taça</option></select>
+        <select id="pjCKind">${compKindOptions('campeonato')}</select>
         <button type="button" class="btn btn-primary" id="pjCSave" style="margin-top:10px;">Guardar competição</button>
       </div>
-      ${cur ? `<div class="field-label">${isTaca ? 'Fase / eliminatória' : 'Jornada (número)'}</div>
+      ${cur ? `<div class="field-label">${isTaca ? 'Fase / designação' : 'Jornada (número)'}</div>
         <input type="${isTaca?'text':'number'}" id="pjJornada" ${isTaca?'':'min="1"'} placeholder="${isTaca?'Ex.: Oitavos de final':'Ex.: 5'}" value="${escapeHtml(pl.jornada||'')}">`
       : `<input type="hidden" id="pjJornada" value="${escapeHtml(pl.jornada||'')}">`}`;
     if(typeof pjSchedule === 'function') pjSchedule();
@@ -1959,7 +1997,7 @@ function openPJEditor(id){
     document.getElementById('pjCSave').onclick = async ()=>{
       const name = val('pjCName').trim(); if(!name){ showToast('Escreve o nome da competição', true); return; }
       read();
-      const c = {id:uid(), name, kind: val('pjCKind')};
+      const c = {id:uid(), name, kind: val('pjCKind'), season:getEpoca()};
       getCompeticoes().push(c);
       pl.compId = c.id; pl.compName = c.name; pl.compKind = c.kind; pl.jornada = '';
       try{ await saveUserData(); showToast('Competição guardada'); }catch(e){ showToast('Falha ao guardar', true); }
@@ -1985,8 +2023,8 @@ function openPJEditor(id){
     <div id="pjDow" class="card-sub" style="margin-top:4px;"></div>
     <div class="field-label">Equipas</div>
     <div class="plan-two">
-      <input type="text" id="pjHome" placeholder="Equipa da casa" value="${escapeHtml(pl.home)}">
-      <input type="text" id="pjAway" placeholder="Equipa de fora" value="${escapeHtml(pl.away)}">
+      <input type="text" id="pjHome" placeholder="Equipa da casa" list="oppList" autocomplete="off" value="${escapeHtml(pl.home)}">
+      <input type="text" id="pjAway" placeholder="Equipa de fora" list="oppList" autocomplete="off" value="${escapeHtml(pl.away)}">${oppDatalistHtml()}
     </div>
     <button type="button" class="ghost-btn" id="pjSwap" style="margin-top:8px;">⇄ Trocar casa / fora</button>
     <div class="field-label">Local do jogo</div>
@@ -2665,6 +2703,7 @@ function oppKey(n){ return String(n||'').normalize('NFD').replace(/[̀-ͯ]/g,'')
 function getOppLogo(n){ const k = oppKey(n); return (k && userData.settings && userData.settings.oppLogos && userData.settings.oppLogos[k]) || ''; }
 function setOppLogo(n, url){
   const k = oppKey(n); if(!k) return;
+  addAdversario(n);
   if(!userData.settings.oppLogos) userData.settings.oppLogos = {};
   if(url) userData.settings.oppLogos[k] = url; else delete userData.settings.oppLogos[k];
 }
@@ -2804,7 +2843,7 @@ function openNewGameSheet(){
     <div class="field-label">Dia do jogo</div>
     <input type="date" id="gDate" value="${todayISO()}">
     <div class="field-label">Equipa adversária</div>
-    <input type="text" id="gOpponent" placeholder="Nome da equipa">
+    <input type="text" id="gOpponent" placeholder="Nome da equipa" list="oppList" autocomplete="off">${oppDatalistHtml()}
     ${oppLogoPickerHtml()}
     <div class="field-label">Local</div>
     <div class="sheet-actions" style="margin-top:0;">
@@ -3709,14 +3748,107 @@ function renderDefinicoes(wrap){
       <div class="err-msg" id="defErr"></div>
       <button class="btn btn-primary" id="defSave" style="margin-top:16px;">GRAVAR</button>
     </div>
+    <div class="card" id="epocaCard" style="margin-top:12px;"></div>
     <div class="card" id="teamCard" style="margin-top:12px;"></div>
     <div class="card" id="bdayCard" style="margin-top:12px;"></div>
     <div class="card" id="backupCard" style="margin-top:12px;"></div>
   `;
   document.getElementById('defSave').onclick = saveDefinicoes;
+  paintEpocaCard();
   paintTeamCard();
   paintBdayCard();
   paintBackupCard();
+}
+
+/* ---------- Nova época: época, escalão, competições, adversários ---------- */
+function epocasLista(){
+  const y = parseInt(getEpoca().slice(0,4),10) || new Date().getFullYear();
+  const out = [];
+  for(let a=y-2; a<=y+2; a++) out.push(`${a}/${a+1}`);
+  return out;
+}
+function paintEpocaCard(){
+  const box = document.getElementById('epocaCard'); if(!box) return;
+  const ep = getEpoca();
+  const escOpts = (currentUser.escalao && !ESCALOES.includes(currentUser.escalao) ? [currentUser.escalao] : []).concat(ESCALOES);
+  const comps = getCompeticoes().filter(c=>!c.season || c.season===ep);
+  const advs = adversariosNomes();
+  box.innerHTML = `
+    <div class="card-title">📅 Nova época</div>
+    <div class="card-sub">Época atual: <b>${escapeHtml(ep)}</b>. Os jogadores e jogos anteriores ficam guardados.</div>
+    <div class="field-label">Época</div>
+    <select id="epSeason">${epocasLista().map(e=>`<option value="${e}" ${e===ep?'selected':''}>${e}</option>`).join('')}</select>
+    <div class="field-label">Escalão</div>
+    <select id="epEsc" ${currentUser.owner ? 'disabled' : ''}>${escOpts.map(e=>`<option value="${escapeHtml(e)}" ${e===currentUser.escalao?'selected':''}>${escapeHtml(e)}</option>`).join('')}</select>
+    <button class="btn btn-primary" id="epSave" style="margin-top:12px;">GUARDAR ÉPOCA</button>
+
+    <div class="field-label" style="margin-top:20px;">Competições da época ${escapeHtml(ep)}</div>
+    <div id="epCompList">${comps.length ? comps.map(c=>`<div class="ep-row"><span class="ep-logo">${(COMP_KINDS[c.kind]||COMP_KINDS.campeonato).ico}</span><div class="ep-n">${escapeHtml(c.name)}<div class="ep-k">${(COMP_KINDS[c.kind]||COMP_KINDS.campeonato).nome}</div></div><button class="ep-x" data-delcomp="${c.id}" aria-label="Eliminar">✕</button></div>`).join('') : '<div class="card-sub">Ainda não há competições.</div>'}</div>
+    <input type="text" id="epCName" placeholder="Ex.: Liga Póvoa de Infantis (S13) da AFP" style="margin-top:8px;">
+    <select id="epCKind" style="margin-top:8px;">${compKindOptions('campeonato')}</select>
+    <button class="ghost-btn" id="epCAdd" style="margin-top:8px;">+ Adicionar competição</button>
+
+    <div class="field-label" style="margin-top:20px;">Equipas adversárias</div>
+    <div id="epOppList">${advs.length ? advs.map((n,i)=>{ const lg = getOppLogo(n); return `<div class="ep-row"><button type="button" class="ep-logo" data-logo="${i}" style="border:0;cursor:pointer;color:inherit;">${lg ? `<img src="${lg}" alt="">` : '🛡️'}</button><div class="ep-n">${escapeHtml(n)}</div><button class="ep-x" data-deladv="${i}" aria-label="Remover">✕</button></div>`; }).join('') : '<div class="card-sub">Ainda não há adversários. Os dos jogos aparecem aqui automaticamente.</div>'}</div>
+    <div class="card-sub" style="margin-top:6px;">Toca no escudo para escolher o logo.</div>
+    <input type="text" id="epONome" placeholder="Nome da equipa adversária" style="margin-top:8px;">
+    <button class="ghost-btn" id="epOAdd" style="margin-top:8px;">+ Adicionar adversário</button>
+    <input type="file" id="epOFile" accept="image/*" style="display:none;">`;
+
+  document.getElementById('epSave').onclick = async ()=>{
+    const btn = document.getElementById('epSave');
+    const novaEp = document.getElementById('epSeason').value, novoEsc = document.getElementById('epEsc').value;
+    btn.disabled = true; btn.textContent = 'A gravar...';
+    try{
+      if(!currentUser.owner && novoEsc && novoEsc !== currentUser.escalao){
+        const r = await api('updateAccount', Object.assign(auth(), {target: currentUser.username, new: {username: currentUser.username, password: currentUser.password, escalao: novoEsc, email: currentUser.email}}));
+        if(!r.ok){ showToast(errMsg(r.error), true); btn.disabled = false; btn.textContent = 'GUARDAR ÉPOCA'; return; }
+        currentUser = r.user;
+        if(isAdminSession){ adminUsers = adminUsers.map(u=> u.username === r.user.username ? r.user : u); }
+      }
+      userData.settings.epoca = novaEp;
+      await saveUserData();
+      updateHeaderTitle();
+      showToast('Época ' + novaEp + ' guardada');
+    }catch(e){ showToast('Falha ao guardar', true); }
+    btn.disabled = false; btn.textContent = 'GUARDAR ÉPOCA';
+    paintEpocaCard();
+  };
+  document.getElementById('epCAdd').onclick = async ()=>{
+    const name = document.getElementById('epCName').value.trim();
+    if(!name){ showToast('Escreve o nome da competição', true); return; }
+    getCompeticoes().push({id:uid(), name, kind:document.getElementById('epCKind').value, season:getEpoca()});
+    try{ await saveUserData(); showToast('Competição guardada'); }catch(e){ showToast('Falha ao guardar', true); }
+    paintEpocaCard();
+  };
+  box.querySelectorAll('[data-delcomp]').forEach(b=> b.onclick = async ()=>{
+    userData.settings.competicoes = getCompeticoes().filter(c=>c.id!==b.dataset.delcomp);
+    try{ await saveUserData(); }catch(e){ showToast('Falha ao guardar', true); }
+    paintEpocaCard();
+  });
+  document.getElementById('epOAdd').onclick = async ()=>{
+    const n = document.getElementById('epONome').value.trim();
+    if(!n){ showToast('Escreve o nome da equipa', true); return; }
+    addAdversario(n);
+    try{ await saveUserData(); }catch(e){ showToast('Falha ao guardar', true); }
+    paintEpocaCard();
+  };
+  box.querySelectorAll('[data-deladv]').forEach(b=> b.onclick = async ()=>{
+    const n = advs[+b.dataset.deladv], k = oppKey(n);
+    userData.settings.adversarios = getAdversarios().filter(a=>oppKey(a.name)!==k);
+    if(userData.settings.oppLogos) delete userData.settings.oppLogos[k];
+    try{ await saveUserData(); }catch(e){ showToast('Falha ao guardar', true); }
+    paintEpocaCard();
+  });
+  let logoFor = '';
+  const fileEl = document.getElementById('epOFile');
+  box.querySelectorAll('[data-logo]').forEach(b=> b.onclick = ()=>{ logoFor = advs[+b.dataset.logo]; fileEl.click(); });
+  fileEl.onchange = async ()=>{
+    const f = fileEl.files && fileEl.files[0]; if(!f || !logoFor) return;
+    try{ setOppLogo(logoFor, await imageFileToLogo(f)); await saveUserData(); showToast('Logo guardado'); }
+    catch(e){ showToast('Não consegui ler essa imagem', true); }
+    paintEpocaCard();
+  };
 }
 
 /* cartão "Acessos da equipa": a conta principal cria e gere os acessos dos outros diretores */
@@ -4011,7 +4143,7 @@ async function saveDefinicoes(){
     session = {username: r.user.username, password: r.user.password};
     if(getRemembered()) setRemembered(r.user.username, r.user.password);
   }
-  document.getElementById('headerTitle').innerHTML = `${escapeHtml(currentUser.escalao)} <span>·</span> Gestão`;
+  updateHeaderTitle();
   showToast(r.emailSent ? 'Dados atualizados — email enviado' : 'Dados atualizados (não foi possível enviar o email)', !r.emailSent);
 }
 
