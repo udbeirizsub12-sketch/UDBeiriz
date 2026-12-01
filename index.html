@@ -1972,17 +1972,7 @@ function openPJEditor(id){
     const isTaca = cur && cur.kind && cur.kind!=='campeonato';
     box.innerHTML = `
       <select id="pjComp">${compOptions()}</select>
-      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
-        <button type="button" class="ghost-btn" id="pjCompNew">+ Nova competição</button>
-        ${cur ? '<button type="button" class="ghost-btn" id="pjCompDel">Eliminar esta competição</button>' : ''}
-      </div>
-      <div id="pjCompForm" style="display:none;margin-top:10px;" class="plan-row">
-        <div class="field-label" style="margin-top:0;">Nome da competição</div>
-        <input type="text" id="pjCName" placeholder="Ex.: Liga Póvoa de Infantis (S13) da AFP">
-        <div class="field-label">Tipo</div>
-        <select id="pjCKind">${compKindOptions('campeonato')}</select>
-        <button type="button" class="btn btn-primary" id="pjCSave" style="margin-top:10px;">Guardar competição</button>
-      </div>
+      ${getCompeticoes().filter(c=>!c.season||c.season===getEpoca()).length ? '' : '<div class="card-sub" style="margin-top:6px;">Ainda não há competições. Adiciona-as em ⚙️ Definições → Nova época.</div>'}
       ${cur ? `<div class="field-label">${isTaca ? 'Fase / designação' : 'Jornada (número)'}</div>
         <input type="${isTaca?'text':'number'}" id="pjJornada" ${isTaca?'':'min="1"'} placeholder="${isTaca?'Ex.: Oitavos de final':'Ex.: 5'}" value="${escapeHtml(pl.jornada||'')}">`
       : `<input type="hidden" id="pjJornada" value="${escapeHtml(pl.jornada||'')}">`}`;
@@ -1992,24 +1982,6 @@ function openPJEditor(id){
       const c = getCompeticoes().find(x=>x.id===pl.compId);
       pl.compName = c ? c.name : ''; pl.compKind = c ? c.kind : 'campeonato';
       if(c) pl.jornada = ''; paintComp();
-    };
-    document.getElementById('pjCompNew').onclick = ()=>{ const f = document.getElementById('pjCompForm'); f.style.display = f.style.display==='none' ? '' : 'none'; };
-    document.getElementById('pjCSave').onclick = async ()=>{
-      const name = val('pjCName').trim(); if(!name){ showToast('Escreve o nome da competição', true); return; }
-      read();
-      const c = {id:uid(), name, kind: val('pjCKind'), season:getEpoca()};
-      getCompeticoes().push(c);
-      pl.compId = c.id; pl.compName = c.name; pl.compKind = c.kind; pl.jornada = '';
-      try{ await saveUserData(); showToast('Competição guardada'); }catch(e){ showToast('Falha ao guardar', true); }
-      paintComp();
-    };
-    const del = document.getElementById('pjCompDel');
-    if(del) del.onclick = async ()=>{
-      read();
-      userData.settings.competicoes = getCompeticoes().filter(c=>c.id!==pl.compId);
-      pl.compId = ''; pl.compName = ''; pl.jornada = '';
-      try{ await saveUserData(); showToast('Competição eliminada'); }catch(e){ showToast('Falha ao guardar', true); }
-      paintComp();
     };
   }
   openSheetRaw(`
