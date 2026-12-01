@@ -2461,14 +2461,14 @@ function renderRelJogos(wrap){
         <div class="card-sub">Época ${escapeHtml(relJogosSeason)} · ${njogos} jogo${njogos===1?'':'s'}</div></div>
         <select id="relJogosSel" style="width:auto;padding:8px 10px;font-size:13.5px;">${seasons.map(x=>`<option value="${x}" ${x===relJogosSeason?'selected':''}>${x}</option>`).join('')}</select>
       </div>
+      <div class="card-sub" style="margin-top:10px;">📣 convocado · ⭐ titular · 🎖️ capitão · 🥈 sub-capitão</div>
     </div>
     ${rows.length ? `<div class="card" style="margin-top:12px;overflow-x:auto;">
       <table style="width:100%;border-collapse:collapse;font-size:13.5px;">
         <tr><th style="text-align:left;padding:6px 4px;">Atleta</th><th style="padding:6px 4px;" title="Convocado">📣</th><th style="padding:6px 4px;" title="Titular">⭐</th><th style="padding:6px 4px;" title="Capitão">🎖️</th><th style="padding:6px 4px;" title="Sub-capitão">🥈</th></tr>
         ${rows.map(r=>`<tr style="border-top:1px solid rgba(255,255,255,0.06);"><td style="padding:7px 4px;">${escapeHtml(r.p.name)}</td><td style="text-align:center;">${r.st.called}</td><td style="text-align:center;">${r.st.titular}</td><td style="text-align:center;">${r.st.cap}</td><td style="text-align:center;">${r.st.vice}</td></tr>`).join('')}
       </table>
-      <div class="card-sub" style="margin-top:10px;">📣 convocado · ⭐ titular · 🎖️ capitão · 🥈 sub-capitão</div>
-    </div>` : '<div class="empty-state"><div class="big">⚽</div><p>Ainda não há atletas.</p></div>'}`;
+      </div>` : '<div class="empty-state"><div class="big">⚽</div><p>Ainda não há atletas.</p></div>'}`;
   document.getElementById('relBack').onclick = ()=>{ relView = 'menu'; render(); };
   document.getElementById('relJogosSel').onchange = e=>{ relJogosSeason = e.target.value; render(); };
 }
