@@ -170,6 +170,9 @@ main{flex:1;padding:0 20px 130px 20px;max-width:560px;width:100%;margin:0 auto;}
 .gt-us{display:inline-flex;align-items:center;gap:6px;font-weight:800;}
 .gt-us img{width:26px;height:26px;object-fit:contain;}
 .gt-vs{color:var(--muted);font-weight:600;font-size:13px;}
+.opp-logo-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.opp-logo-prev{width:48px;height:48px;border-radius:12px;background:var(--bg-0);border:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:center;font-size:22px;overflow:hidden;}
+.opp-logo-prev img{width:100%;height:100%;object-fit:contain;}
 .seg-switch{display:flex;gap:6px;background:var(--bg-0);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:4px;margin:0 0 14px 0;}
 .seg-switch button{flex:1;border:0;background:transparent;color:var(--muted);font-family:inherit;font-weight:700;font-size:14px;padding:11px 8px;border-radius:11px;cursor:pointer;}
 .seg-switch button.on{background:var(--gold);color:#1b1500;}
@@ -1522,10 +1525,67 @@ function goalsCardHtml(){
     </div>`;
 }
 
+/* ---------- Logos das equipas adversárias ---------- */
+function oppKey(n){ return String(n||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); }
+function getOppLogo(n){ const k = oppKey(n); return (k && userData.settings && userData.settings.oppLogos && userData.settings.oppLogos[k]) || ''; }
+function setOppLogo(n, url){
+  const k = oppKey(n); if(!k) return;
+  if(!userData.settings.oppLogos) userData.settings.oppLogos = {};
+  if(url) userData.settings.oppLogos[k] = url; else delete userData.settings.oppLogos[k];
+}
+function imageFileToLogo(file){
+  return new Promise((res, rej)=>{
+    const fr = new FileReader();
+    fr.onerror = rej;
+    fr.onload = ()=>{
+      const img = new Image();
+      img.onerror = rej;
+      img.onload = ()=>{
+        const M = 160, s = Math.min(1, M/Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width*s)), hh = Math.max(1, Math.round(img.height*s));
+        const c = document.createElement('canvas'); c.width = w; c.height = hh;
+        c.getContext('2d').drawImage(img, 0, 0, w, hh);
+        res(c.toDataURL('image/png'));
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+function oppLogoPickerHtml(){
+  return `<div class="field-label">Logo do adversário (opcional)</div>
+    <div class="opp-logo-row">
+      <div class="opp-logo-prev" id="oppLogoPrev"></div>
+      <button type="button" class="ghost-btn" id="oppLogoPick">📷 Escolher imagem</button>
+      <button type="button" class="ghost-btn" id="oppLogoDel" style="display:none;">Remover</button>
+      <input type="file" id="oppLogoFile" accept="image/*" style="display:none;">
+    </div>`;
+}
+function wireOppLogoPicker(initial, onChange){
+  let cur = initial || '';
+  const prev = document.getElementById('oppLogoPrev'), del = document.getElementById('oppLogoDel');
+  const file = document.getElementById('oppLogoFile');
+  function paint(){
+    prev.innerHTML = cur ? `<img src="${cur}" alt="">` : '🛡️';
+    del.style.display = cur ? '' : 'none';
+  }
+  paint();
+  document.getElementById('oppLogoPick').onclick = ()=> file.click();
+  file.onchange = async ()=>{
+    const f = file.files && file.files[0]; if(!f) return;
+    try{ cur = await imageFileToLogo(f); paint(); onChange(cur, true); }
+    catch(e){ showToast('Não consegui ler essa imagem', true); }
+    file.value = '';
+  };
+  del.onclick = ()=>{ cur = ''; paint(); onChange('', true); };
+  return { show: (url)=>{ cur = url || ''; paint(); } };
+}
+
 function gameTitleHtml(g){
   const c = document.querySelector('#screenApp header .crest');
   const us = `<span class="gt-us">${c ? `<img src="${c.src}" alt="">` : ''}UDB</span>`;
-  const them = `<span class="gt-opp">${escapeHtml(g.opponent||'—')}</span>`;
+  const ol = getOppLogo(g.opponent);
+  const them = `<span class="gt-us gt-opp">${ol ? `<img src="${ol}" alt="">` : ''}${escapeHtml(g.opponent||'—')}</span>`;
   return g.home ? `${us}<span class="gt-vs">vs</span>${them}` : `${them}<span class="gt-vs">vs</span>${us}`;
 }
 let jogosView = 'lista';
@@ -1610,6 +1670,7 @@ function openNewGameSheet(){
     <input type="date" id="gDate" value="${todayISO()}">
     <div class="field-label">Equipa adversária</div>
     <input type="text" id="gOpponent" placeholder="Nome da equipa">
+    ${oppLogoPickerHtml()}
     <div class="field-label">Local</div>
     <div class="sheet-actions" style="margin-top:0;">
       <button class="btn-cancel" id="gHomeBtn" style="flex:1;">Casa</button>
@@ -1637,7 +1698,12 @@ function openNewGameSheet(){
 
   const oppEl = document.getElementById('gOpponent');
   const saveBtn = document.getElementById('gSave');
-  oppEl.oninput = ()=>{ saveBtn.disabled = oppEl.value.trim().length===0; };
+  let logoTouched = false, logoPending = '';
+  const picker = wireOppLogoPicker(getOppLogo(oppEl.value), (url)=>{ logoTouched = true; logoPending = url; });
+  oppEl.oninput = ()=>{
+    saveBtn.disabled = oppEl.value.trim().length===0;
+    if(!logoTouched) picker.show(getOppLogo(oppEl.value));
+  };
   document.getElementById('gCancel').onclick = closeSheet;
   saveBtn.onclick = async ()=>{
     const date = document.getElementById('gDate').value;
@@ -1647,6 +1713,7 @@ function openNewGameSheet(){
     userData.players.forEach(p=>{ calledUp[p.id]=false; goals[p.id]=0; });
     const g = {id:uid(), date, opponent, home:homeSelected, calledUp, goals, scoreUs:'', scoreThem:''};
     userData.games.push(g);
+    if(logoTouched) setOppLogo(opponent, logoPending);
     try{ await saveUserData(); }catch(e){}
     closeSheet(); render();
     openGameSheet(g.id);
@@ -1664,6 +1731,7 @@ function openGameSheet(gameId){
   openSheetRaw(`
     <h2>vs ${escapeHtml(g.opponent)} — ${formatDatePT(g.date)}</h2>
     <p style="color:var(--muted);font-size:13px;margin-top:-10px;">${g.home?'Jogo em casa':'Jogo fora'}</p>
+    ${oppLogoPickerHtml()}
     <div class="field-label">Convocados e golos</div>
     <div class="bulk-row">
       <button type="button" class="ghost-btn" id="callAll">✓ Convocar todos</button>
@@ -1734,6 +1802,11 @@ function openGameSheet(gameId){
     });
     updateCallCount();
   }
+  wireOppLogoPicker(getOppLogo(g.opponent), async (url)=>{
+    setOppLogo(g.opponent, url);
+    try{ await saveUserData(); showToast(url ? 'Logo guardado' : 'Logo removido'); }catch(e){ showToast('Falha ao guardar', true); }
+    render();
+  });
   document.getElementById('callAll').onclick = ()=> setAllCalledUp(true);
   document.getElementById('callNone').onclick = ()=> setAllCalledUp(false);
   document.getElementById('callupList').addEventListener('click', updateCallCount);
