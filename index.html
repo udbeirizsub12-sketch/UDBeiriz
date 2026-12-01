@@ -1685,6 +1685,13 @@ const PJ_TEXTO_PADRAO = `⚠️ Pontualidade é fundamental!
 
 💪 Obrigado a todos e até {dia}`;
 
+function getArquivo(){
+  if(!userData.settings) userData.settings = {};
+  if(!Array.isArray(userData.settings.arquivoAtletas)) userData.settings.arquivoAtletas = [];
+  return userData.settings.arquivoAtletas;
+}
+function findPlayerBy(fn){ return userData.players.find(fn) || getArquivo().find(fn); }
+function advNaEpoca(a, ep){ return !a.epocas || a.epocas.includes(ep); }
 function getEpoca(){
   const e = userData && userData.settings && userData.settings.epoca;
   return e || seasonOf(todayISO());
@@ -1701,8 +1708,8 @@ function getAdversarios(){
   return userData.settings.adversarios;
 }
 function adversariosNomes(){
-  const seen = {}, out = [];
-  getAdversarios().concat((userData.games||[]).map(g=>({name:g.opponent}))).forEach(a=>{
+  const ep = getEpoca(), seen = {}, out = [];
+  getAdversarios().filter(a=>advNaEpoca(a,ep)).concat((userData.games||[]).filter(g=>seasonOf(g.date)===ep).map(g=>({name:g.opponent}))).forEach(a=>{
     const n = String(a.name||'').trim(), k = oppKey(n);
     if(n && !seen[k]){ seen[k] = 1; out.push(n); }
   });
@@ -1711,7 +1718,9 @@ function adversariosNomes(){
 function oppDatalistHtml(){ return `<datalist id="oppList">${adversariosNomes().map(n=>`<option value="${escapeHtml(n)}">`).join('')}</datalist>`; }
 function addAdversario(name){
   const n = String(name||'').trim(); if(!n) return;
-  if(!getAdversarios().some(a=>oppKey(a.name)===oppKey(n))) getAdversarios().push({id:uid(), name:n});
+  const ep = getEpoca(), ex = getAdversarios().find(a=>oppKey(a.name)===oppKey(n));
+  if(!ex) getAdversarios().push({id:uid(), name:n, epocas:[ep]});
+  else if(ex.epocas && !ex.epocas.includes(ep)) ex.epocas.push(ep);
 }
 function getPJs(){
   if(!userData.settings) userData.settings = {};
@@ -2127,7 +2136,7 @@ function renderPlantel(subhead, wrap, fab){
     });
     wrap.querySelectorAll('.icon-btn.del').forEach(el=>{
       el.onclick = async ()=>{
-        const p = userData.players.find(x=>x.id===el.dataset.id);
+        const p = findPlayerBy(x=>x.id===el.dataset.id);
         userData.players = userData.players.filter(x=>x.id!==el.dataset.id);
         render();
         try{ await saveUserData(); showToast(`${p.name} removido`); }catch(e){ showToast('Falha ao guardar', true); }
@@ -2142,7 +2151,7 @@ function openNewPlayerSheet(){ openPlayerSheet(null); }
 
 /* novo jogador ou editar um existente; com o aviso de aniversários ativo a data de nascimento é obrigatória */
 function openPlayerSheet(playerId){
-  const p = playerId ? userData.players.find(x=>x.id===playerId) : null;
+  const p = playerId ? findPlayerBy(x=>x.id===playerId) : null;
   const bday = birthdayEnabled();
   openSheetRaw(`
     <h2>${p ? 'Editar jogador' : 'Novo jogador'}</h2>
@@ -2653,7 +2662,7 @@ function goalsStats(season){
     total += t;
   });
   const list = Object.keys(per).map(id=>{
-    const pl = userData.players.find(x=>x.id===id);
+    const pl = findPlayerBy(x=>x.id===id);
     return {name: pl ? pl.name : 'Atleta removido', goals: per[id]};
   }).sort((a,b)=> b.goals-a.goals || a.name.localeCompare(b.name,'pt'));
   const byPlayers = list.reduce((s,x)=>s+x.goals,0);
@@ -3054,7 +3063,7 @@ function renderMensalidades(subhead, wrap, fab){
     wrap.innerHTML = `<div class="empty-state"><div class="big">€</div><p>Ainda não há mensalidades registadas.<br>Toca no botão dourado para adicionar a primeira.${userData.players.length===0 ? '<br><br>Adiciona primeiro jogadores no Plantel.' : ''}</p></div>`;
   }else{
     wrap.innerHTML = `<div class="list">${items.map(m=>{
-      const player = userData.players.find(p=>p.id===m.playerId);
+      const player = findPlayerBy(p=>p.id===m.playerId);
       return `
       <div class="card">
         <div class="card-row">
@@ -3100,7 +3109,7 @@ function openNewMensalidadeSheet(){
     const date = document.getElementById('mDate').value;
     const amount = parseFloat(document.getElementById('mAmount').value) || 0;
     if(!playerId || !date) return;
-    const player = userData.players.find(p=>p.id===playerId);
+    const player = findPlayerBy(p=>p.id===playerId);
     userData.mensalidades.push({id:uid(), playerId, date, amount, ts:Date.now()});
     closeSheet(); render();
     try{ await saveUserData(); }catch(e){}
@@ -3428,9 +3437,10 @@ function convSwitchHtml(){
 function convRelStats(season){
   const convs = convSorted().filter(c=> c.date && seasonOf(c.date)===season).reverse();   // do mais antigo para o mais recente
   const per = {};
-  userData.players.forEach(p=>{ per[p.id] = {p, cap:0, vice:0, called:0, missed:[]}; });
+  const todos = userData.players.concat(getArquivo());
+  todos.forEach(p=>{ per[p.id] = {p, cap:0, vice:0, called:0, missed:[]}; });
   convs.forEach(c=>{
-    userData.players.forEach(p=>{
+    todos.forEach(p=>{
       const r = per[p.id], isCap = c.captain===p.id, isVice = c.vice===p.id;
       if(isCap) r.cap++;
       if(isVice) r.vice++;
@@ -3438,7 +3448,7 @@ function convRelStats(season){
       else r.missed.push(c);
     });
   });
-  return {convs, rows:Object.values(per).sort((a,b)=> String(a.p.name).localeCompare(String(b.p.name),'pt'))};
+  return {convs, rows:Object.values(per).filter(r=> userData.players.some(x=>x.id===r.p.id) || r.called>0).sort((a,b)=> String(a.p.name).localeCompare(String(b.p.name),'pt'))};
 }
 function renderConvRelatorio(wrap){
   const seasons = Array.from(new Set(convSorted().filter(c=>c.date).map(c=>seasonOf(c.date)).concat([getEpoca()]))).sort().reverse();
@@ -3810,6 +3820,76 @@ function renderDefinicoes(wrap){
 }
 
 /* ---------- Nova época: época, escalão, competições, adversários ---------- */
+async function saveEpoca(novaEp, novoEsc, transfer){
+  const oldEp = getEpoca();
+  try{
+    if(!currentUser.owner && novoEsc && novoEsc !== currentUser.escalao){
+      const r = await api('updateAccount', Object.assign(auth(), {target: currentUser.username, new: {username: currentUser.username, password: currentUser.password, escalao: novoEsc, email: currentUser.email}}));
+      if(!r.ok){ showToast(errMsg(r.error), true); return false; }
+      currentUser = r.user;
+      if(isAdminSession){ adminUsers = adminUsers.map(u=> u.username === r.user.username ? r.user : u); }
+    }
+    if(transfer){
+      /* atletas: marcados ficam na época nova; os outros vão para o arquivo (e podem voltar) */
+      const todos = userData.players.concat(getArquivo());
+      userData.players = todos.filter(p=> transfer.players.includes(p.id));
+      userData.settings.arquivoAtletas = todos.filter(p=> !transfer.players.includes(p.id));
+      /* adversários: o que não tinha época fica ligado à anterior; os marcados passam também para a nova */
+      getAdversarios().forEach(a=>{ if(!a.epocas) a.epocas = [oldEp]; });
+      transfer.opps.forEach(n=>{
+        const ex = getAdversarios().find(a=>oppKey(a.name)===oppKey(n));
+        if(ex){ if(!ex.epocas.includes(novaEp)) ex.epocas.push(novaEp); }
+        else getAdversarios().push({id:uid(), name:n, epocas:[oldEp, novaEp]});
+      });
+      /* competições copiadas */
+      transfer.comps.forEach(id=>{
+        const c = getCompeticoes().find(x=>x.id===id);
+        if(c) getCompeticoes().push({id:uid(), name:c.name, kind:c.kind, season:novaEp});
+      });
+    }
+    userData.settings.epoca = novaEp;
+    await saveUserData();
+    updateHeaderTitle();
+    showToast('Época ' + novaEp + ' guardada');
+    return true;
+  }catch(e){ showToast('Falha ao guardar', true); return false; }
+}
+function paintTransferPanel(novaEp, novoEsc){
+  const box = document.getElementById('epocaCard'); if(!box) return;
+  const oldEp = getEpoca();
+  const ativos = userData.players.slice().sort((a,b)=> (Number(a.number)||999)-(Number(b.number)||999));
+  const arq = getArquivo().slice().sort((a,b)=> String(a.name).localeCompare(String(b.name),'pt'));
+  const opps = adversariosNomes();
+  const comps = getCompeticoes().filter(c=>!c.season || c.season===oldEp);
+  const pl = (p,on)=>`<label class="ep-row"><input type="checkbox" data-tp="${p.id}" ${on?'checked':''} style="width:auto;"><span class="ep-n">${escapeHtml((p.number!=null&&String(p.number).trim()!==''?p.number+' · ':'')+p.name)}${on?'':' <span class="ep-k">(arquivado)</span>'}</span></label>`;
+  box.innerHTML = `
+    <div class="card-title">📅 Iniciar época ${escapeHtml(novaEp)}</div>
+    <div class="card-sub">Escolhe o que passa da época ${escapeHtml(oldEp)} para a nova. O que não marcares fica guardado no arquivo e podes voltar a trazê-lo.</div>
+    <div class="field-label">Atletas a transferir</div>
+    <div class="bulk-row"><button type="button" class="ghost-btn" id="tpAll">✓ Todos</button><button type="button" class="ghost-btn" id="tpNone">Nenhum</button></div>
+    ${ativos.map(p=>pl(p,true)).join('') || '<div class="card-sub">Sem atletas.</div>'}
+    ${arq.length ? `<div class="field-label">Do arquivo (épocas anteriores)</div>${arq.map(p=>pl(p,false)).join('')}` : ''}
+    <div class="field-label">Equipas adversárias a transferir</div>
+    ${opps.map(n=>`<label class="ep-row"><input type="checkbox" data-to="${escapeHtml(n)}" checked style="width:auto;"><span class="ep-n">${escapeHtml(n)}</span></label>`).join('') || '<div class="card-sub">Sem adversários.</div>'}
+    <div class="field-label">Competições a copiar</div>
+    ${comps.map(c=>`<label class="ep-row"><input type="checkbox" data-tc="${c.id}" style="width:auto;"><span class="ep-n">${escapeHtml(c.name)}<div class="ep-k">${(COMP_KINDS[c.kind]||COMP_KINDS.campeonato).nome}</div></span></label>`).join('') || '<div class="card-sub">Sem competições.</div>'}
+    <button class="btn btn-primary" id="tpGo" style="margin-top:14px;">INICIAR ÉPOCA ${escapeHtml(novaEp)}</button>
+    <button class="ghost-btn" id="tpBack" style="margin-top:8px;">Cancelar</button>`;
+  const set = v=> box.querySelectorAll('[data-tp]').forEach(i=> i.checked = v);
+  document.getElementById('tpAll').onclick = ()=> set(true);
+  document.getElementById('tpNone').onclick = ()=> set(false);
+  document.getElementById('tpBack').onclick = paintEpocaCard;
+  document.getElementById('tpGo').onclick = async ()=>{
+    const b = document.getElementById('tpGo'); b.disabled = true; b.textContent = 'A gravar...';
+    const ck = sel=> Array.from(box.querySelectorAll(sel)).filter(i=>i.checked);
+    const ok = await saveEpoca(novaEp, novoEsc, {
+      players: ck('[data-tp]').map(i=>i.dataset.tp),
+      opps: ck('[data-to]').map(i=>i.dataset.to),
+      comps: ck('[data-tc]').map(i=>i.dataset.tc)
+    });
+    if(ok) paintEpocaCard(); else { b.disabled = false; b.textContent = 'INICIAR ÉPOCA ' + novaEp; }
+  };
+}
 function epocasLista(){
   const y = parseInt(getEpoca().slice(0,4),10) || new Date().getFullYear();
   const out = [];
@@ -3844,24 +3924,9 @@ function paintEpocaCard(){
     <button class="ghost-btn" id="epOAdd" style="margin-top:8px;">+ Adicionar adversário</button>
     <input type="file" id="epOFile" accept="image/*" style="display:none;">`;
 
-  document.getElementById('epSave').onclick = async ()=>{
-    const btn = document.getElementById('epSave');
+  document.getElementById('epSave').onclick = ()=>{
     const novaEp = document.getElementById('epSeason').value, novoEsc = document.getElementById('epEsc').value;
-    btn.disabled = true; btn.textContent = 'A gravar...';
-    try{
-      if(!currentUser.owner && novoEsc && novoEsc !== currentUser.escalao){
-        const r = await api('updateAccount', Object.assign(auth(), {target: currentUser.username, new: {username: currentUser.username, password: currentUser.password, escalao: novoEsc, email: currentUser.email}}));
-        if(!r.ok){ showToast(errMsg(r.error), true); btn.disabled = false; btn.textContent = 'GUARDAR ÉPOCA'; return; }
-        currentUser = r.user;
-        if(isAdminSession){ adminUsers = adminUsers.map(u=> u.username === r.user.username ? r.user : u); }
-      }
-      userData.settings.epoca = novaEp;
-      await saveUserData();
-      updateHeaderTitle();
-      showToast('Época ' + novaEp + ' guardada');
-    }catch(e){ showToast('Falha ao guardar', true); }
-    btn.disabled = false; btn.textContent = 'GUARDAR ÉPOCA';
-    paintEpocaCard();
+    if(novaEp === ep) saveEpoca(novaEp, novoEsc, null); else paintTransferPanel(novaEp, novoEsc);
   };
   document.getElementById('epCAdd').onclick = async ()=>{
     const name = document.getElementById('epCName').value.trim();
@@ -4065,7 +4130,7 @@ function csvCell(v){
   return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
 }
 function csvFromRows(rows){ return '﻿' + rows.map(r=>r.map(csvCell).join(';')).join('\r\n'); }
-function playerNameById(id){ const p = userData.players.find(x=>x.id===id); return p ? p.name : ''; }
+function playerNameById(id){ const p = findPlayerBy(x=>x.id===id); return p ? p.name : ''; }
 function namesFromMap(map){ return Object.keys(map||{}).filter(id=>map[id]).map(playerNameById).filter(Boolean).join(', '); }
 function backupRowsFor(key){
   const D = userData;
