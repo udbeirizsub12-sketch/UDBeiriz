@@ -1611,7 +1611,11 @@ function openNewGameSheet(){
     </div>
   `);
   let homeSelected = true;
+  const gCrest = document.querySelector('#screenApp header .crest');
+  const gCrestImg = gCrest ? `<img src="${gCrest.src}" alt="UDB" style="width:26px;height:26px;object-fit:contain;vertical-align:middle;margin-right:8px;">` : '';
   function updateHomeAway(){
+    document.getElementById('gHomeBtn').innerHTML = (homeSelected ? gCrestImg : '') + 'Casa';
+    document.getElementById('gAwayBtn').innerHTML = (!homeSelected ? gCrestImg : '') + 'Fora';
     document.getElementById('gHomeBtn').style.background = homeSelected ? 'var(--ok)' : 'var(--bg-2)';
     document.getElementById('gHomeBtn').style.color = homeSelected ? '#052717' : 'var(--muted)';
     document.getElementById('gAwayBtn').style.background = !homeSelected ? 'var(--gold)' : 'var(--bg-2)';
