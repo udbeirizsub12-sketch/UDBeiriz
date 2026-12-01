@@ -166,6 +166,9 @@ main{flex:1;padding:0 20px 130px 20px;max-width:560px;width:100%;margin:0 auto;}
 .attend-toggle button.on.absent{background:var(--danger);color:#2b0409;}
 .attend-toggle button.on.yes{background:var(--ok);color:#052717;}
 .attend-toggle button.on.no{background:var(--bg-2);color:var(--muted);}
+.seg-switch{display:flex;gap:6px;background:var(--bg-0);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:4px;margin:0 0 14px 0;}
+.seg-switch button{flex:1;border:0;background:transparent;color:var(--muted);font-family:inherit;font-weight:700;font-size:14px;padding:11px 8px;border-radius:11px;cursor:pointer;}
+.seg-switch button.on{background:var(--gold);color:#1b1500;}
 .goals-total{margin:10px 0 8px;font-size:14px;color:var(--muted);}
 .goals-total span{font-size:34px;font-weight:800;color:var(--gold);margin-right:6px;}
 .goal-line{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,0.06);font-size:15px;}
@@ -807,7 +810,7 @@ function renderInicio(wrap){
 }
 
 function toTop(){ if(document.scrollingElement) document.scrollingElement.scrollTop = 0; }
-function goTo(name){ currentTab = name; render(); toTop(); }
+function goTo(name){ currentTab = name; if(name==='jogos') jogosView = 'lista'; render(); toTop(); }
 function goHome(){ currentTab = 'inicio'; render(); toTop(); }
 
 /* barra com o botão grande "← Menu", visível dentro de cada secção */
@@ -1515,12 +1518,30 @@ function goalsCardHtml(){
     </div>`;
 }
 
+let jogosView = 'lista';
+function jogosSwitchHtml(){
+  return `<div class="seg-switch" id="jogosSwitch">
+    <button type="button" data-v="lista" class="${jogosView==='lista'?'on':''}">⚽ Jogos</button>
+    <button type="button" data-v="golos" class="${jogosView==='golos'?'on':''}">🥅 Golos marcados</button>
+  </div>`;
+}
+function wireJogosSwitch(){
+  document.querySelectorAll('#jogosSwitch button').forEach(b=> b.onclick = ()=>{ jogosView = b.dataset.v; render(); });
+}
 function renderJogos(subhead, wrap, fab){
+  if(jogosView==='golos'){
+    fab.style.display = 'none';
+    wrap.innerHTML = jogosSwitchHtml() + goalsCardHtml();
+    wireJogosSwitch();
+    const gsel = document.getElementById('goalsSeasonSel');
+    if(gsel) gsel.onchange = ()=>{ goalsSeason = gsel.value; render(); };
+    return;
+  }
   const games = userData.games.slice().sort((a,b)=> b.date.localeCompare(a.date));
   if(games.length===0){
-    wrap.innerHTML = `<div class="empty-state"><div class="big">⚽</div><p>Ainda não há jogos registados.<br>Toca no botão dourado para criar o primeiro.${userData.players.length===0 ? '<br><br>Adiciona primeiro jogadores no Plantel.' : ''}</p></div>`;
+    wrap.innerHTML = jogosSwitchHtml() + `<div class="empty-state"><div class="big">⚽</div><p>Ainda não há jogos registados.<br>Toca no botão dourado para criar o primeiro.${userData.players.length===0 ? '<br><br>Adiciona primeiro jogadores no Plantel.' : ''}</p></div>`;
   }else{
-    wrap.innerHTML = goalsCardHtml() + `<div class="list">${games.map(g=>{
+    wrap.innerHTML = jogosSwitchHtml() + `<div class="list">${games.map(g=>{
       const called = Object.values(g.calledUp||{}).filter(Boolean).length;
       const scoreTxt = (g.scoreUs!==''&&g.scoreUs!=null && g.scoreThem!==''&&g.scoreThem!=null) ? `${g.scoreUs} - ${g.scoreThem}` : 'por disputar';
       return `
@@ -1551,8 +1572,7 @@ function renderJogos(subhead, wrap, fab){
       </div>`;
     }).join('')}</div>`;
 
-    const gsel = document.getElementById('goalsSeasonSel');
-    if(gsel) gsel.onchange = ()=>{ goalsSeason = gsel.value; render(); };
+    wireJogosSwitch();
     wrap.querySelectorAll('[data-action="del"]').forEach(el=>{
       el.onclick = async (e)=>{
         e.stopPropagation();
