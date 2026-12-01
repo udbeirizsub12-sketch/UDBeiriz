@@ -166,6 +166,12 @@ main{flex:1;padding:0 20px 130px 20px;max-width:560px;width:100%;margin:0 auto;}
 .attend-toggle button.on.absent{background:var(--danger);color:#2b0409;}
 .attend-toggle button.on.yes{background:var(--ok);color:#052717;}
 .attend-toggle button.on.no{background:var(--bg-2);color:var(--muted);}
+.goals-total{margin:10px 0 8px;font-size:14px;color:var(--muted);}
+.goals-total span{font-size:34px;font-weight:800;color:var(--gold);margin-right:6px;}
+.goal-line{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,0.06);font-size:15px;}
+.gl-pos{width:24px;color:var(--muted);font-size:13px;}
+.gl-name{flex:1;font-weight:600;}
+.gl-n{font-weight:800;color:var(--gold);min-width:24px;text-align:right;}
 input.goal-input{width:48px;max-width:48px;padding:6px 4px;background:var(--bg-0);border:1.5px solid rgba(255,255,255,0.1);border-radius:8px;
   padding:6px 4px;color:var(--white);text-align:center;font-family:inherit;font-size:13.5px;flex-shrink:0;}
 
@@ -1455,12 +1461,66 @@ function buildTreinoPDF(t){
 /* ===================================================================
    MENU 3 — JOGOS
    =================================================================== */
+/* ---------- Golos marcados por época (Jogos) ---------- */
+let goalsSeason = null;
+function seasonOf(iso){
+  const y = parseInt(String(iso).slice(0,4),10), m = parseInt(String(iso).slice(5,7),10);
+  if(!y || !m) return '';
+  return m>=7 ? (y+'/'+(y+1)) : ((y-1)+'/'+y);
+}
+function goalsSeasonList(){
+  const set = new Set([seasonOf(todayISO())]);
+  userData.games.forEach(g=>{ const s = seasonOf(g.date); if(s) set.add(s); });
+  return Array.from(set).sort().reverse();
+}
+function goalsStats(season){
+  const per = {}; let total = 0, n = 0;
+  userData.games.forEach(g=>{
+    if(seasonOf(g.date)!==season) return;
+    let sum = 0;
+    Object.keys(g.goals||{}).forEach(id=>{
+      const v = parseInt(g.goals[id],10)||0;
+      if(v>0){ per[id] = (per[id]||0)+v; sum += v; }
+    });
+    const hasScore = g.scoreUs!=='' && g.scoreUs!=null && !isNaN(parseInt(g.scoreUs,10));
+    const t = hasScore ? parseInt(g.scoreUs,10) : sum;
+    if(hasScore || sum>0) n++;
+    total += t;
+  });
+  const list = Object.keys(per).map(id=>{
+    const pl = userData.players.find(x=>x.id===id);
+    return {name: pl ? pl.name : 'Atleta removido', goals: per[id]};
+  }).sort((a,b)=> b.goals-a.goals || a.name.localeCompare(b.name,'pt'));
+  const byPlayers = list.reduce((s,x)=>s+x.goals,0);
+  return {total, list, games:n, byPlayers};
+}
+function goalsCardHtml(){
+  const seasons = goalsSeasonList();
+  if(!goalsSeason || seasons.indexOf(goalsSeason)<0) goalsSeason = seasons[0];
+  const st = goalsStats(goalsSeason);
+  const rows = st.list.length
+    ? st.list.map((x,i)=>`<div class="goal-line"><span class="gl-pos">${i+1}.</span><span class="gl-name">${escapeHtml(x.name)}</span><span class="gl-n">${x.goals}</span></div>`).join('')
+    : '<div class="card-sub">Ainda não há golos registados por atleta nesta época.</div>';
+  const diff = st.total>st.byPlayers
+    ? `<div class="card-sub" style="margin-top:8px;">${st.total-st.byPlayers} golo${st.total-st.byPlayers===1?'':'s'} sem autor indicado (ou autogolos), contados no total.</div>` : '';
+  return `
+    <div class="card goals-card" style="margin-bottom:12px;">
+      <div class="card-row" style="align-items:center;">
+        <div class="card-body"><div class="card-title">⚽ Golos marcados</div>
+          <div class="card-sub">Época ${goalsSeason} · ${st.games} jogo${st.games===1?'':'s'}</div></div>
+        <select id="goalsSeasonSel" style="width:auto;padding:8px 10px;font-size:13.5px;">${seasons.map(s=>`<option value="${s}" ${s===goalsSeason?'selected':''}>${s}</option>`).join('')}</select>
+      </div>
+      <div class="goals-total"><span>${st.total}</span> golo${st.total===1?'':'s'} marcados pela equipa</div>
+      ${rows}${diff}
+    </div>`;
+}
+
 function renderJogos(subhead, wrap, fab){
   const games = userData.games.slice().sort((a,b)=> b.date.localeCompare(a.date));
   if(games.length===0){
     wrap.innerHTML = `<div class="empty-state"><div class="big">⚽</div><p>Ainda não há jogos registados.<br>Toca no botão dourado para criar o primeiro.${userData.players.length===0 ? '<br><br>Adiciona primeiro jogadores no Plantel.' : ''}</p></div>`;
   }else{
-    wrap.innerHTML = `<div class="list">${games.map(g=>{
+    wrap.innerHTML = goalsCardHtml() + `<div class="list">${games.map(g=>{
       const called = Object.values(g.calledUp||{}).filter(Boolean).length;
       const scoreTxt = (g.scoreUs!==''&&g.scoreUs!=null && g.scoreThem!==''&&g.scoreThem!=null) ? `${g.scoreUs} - ${g.scoreThem}` : 'por disputar';
       return `
@@ -1491,6 +1551,8 @@ function renderJogos(subhead, wrap, fab){
       </div>`;
     }).join('')}</div>`;
 
+    const gsel = document.getElementById('goalsSeasonSel');
+    if(gsel) gsel.onchange = ()=>{ goalsSeason = gsel.value; render(); };
     wrap.querySelectorAll('[data-action="del"]').forEach(el=>{
       el.onclick = async (e)=>{
         e.stopPropagation();
