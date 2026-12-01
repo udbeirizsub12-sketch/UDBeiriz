@@ -82,6 +82,16 @@ header{
 .ep-row .ep-k{font-size:12px;color:var(--muted);}
 .ep-logo{width:34px;height:34px;border-radius:8px;background:#ffffff14;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;font-size:18px;}
 .ep-logo img{width:100%;height:100%;object-fit:contain;}
+.def-layout{display:flex;flex-direction:column-reverse;gap:12px;}
+.def-main{min-width:0;flex:1;}
+.def-nav{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;}
+.def-nav button{flex:0 0 auto;border:1px solid rgba(255,255,255,0.1);background:var(--bg-0);color:var(--muted);font-family:inherit;font-weight:700;font-size:13.5px;padding:10px 14px;border-radius:12px;cursor:pointer;white-space:nowrap;}
+.def-nav button.on{background:var(--gold);color:#0a1f2b;border-color:var(--gold);}
+@media(min-width:700px){
+  .def-layout{flex-direction:row;align-items:flex-start;gap:16px;}
+  .def-nav{flex-direction:column;width:190px;flex-shrink:0;overflow:visible;position:sticky;top:12px;}
+  .def-nav button{text-align:left;}
+}
 .ep-x{background:none;border:0;color:var(--muted);font-size:18px;cursor:pointer;padding:4px 8px;}
 .logout-btn{
   width:38px;height:38px;border-radius:11px;border:none;background:var(--card);color:var(--muted);
@@ -3761,9 +3771,11 @@ async function afterConvShared(c){
 /* ===================================================================
    MENU 5 — DEFINIÇÕES
    =================================================================== */
+let defSec = 'conta';
+const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['avisos','🎂 Aniversários'],['copias','💾 Cópias']];
 function renderDefinicoes(wrap){
-  wrap.innerHTML = `
-    <div class="card">
+  wrap.innerHTML = `<div class="def-layout"><div class="def-main">
+    <div class="card" data-sec="conta">
       <div class="field-label" style="margin-top:0;">Nome de utilizador</div>
       <input type="text" id="defUser" value="${escapeHtml(currentUser.username)}">
       <div class="field-label">Palavra-passe</div>
@@ -3775,11 +3787,21 @@ function renderDefinicoes(wrap){
       <div class="err-msg" id="defErr"></div>
       <button class="btn btn-primary" id="defSave" style="margin-top:16px;">GRAVAR</button>
     </div>
-    <div class="card" id="epocaCard" style="margin-top:12px;"></div>
-    <div class="card" id="teamCard" style="margin-top:12px;"></div>
-    <div class="card" id="bdayCard" style="margin-top:12px;"></div>
-    <div class="card" id="backupCard" style="margin-top:12px;"></div>
+    <div class="card" id="epocaCard" data-sec="epoca"></div>
+    <div class="card" id="teamCard" data-sec="acessos"></div>
+    <div class="card" id="bdayCard" data-sec="avisos"></div>
+    <div class="card" id="backupCard" data-sec="copias"></div>
+    </div>
+    <nav class="def-nav" id="defNav">
+      ${DEF_SECS.map(x=>`<button type="button" data-s="${x[0]}">${x[1]}</button>`).join('')}
+    </nav></div>
   `;
+  const showSec = ()=>{
+    wrap.querySelectorAll('[data-sec]').forEach(el=> el.style.display = el.dataset.sec===defSec ? '' : 'none');
+    wrap.querySelectorAll('#defNav button').forEach(b=> b.classList.toggle('on', b.dataset.s===defSec));
+  };
+  wrap.querySelectorAll('#defNav button').forEach(b=> b.onclick = ()=>{ defSec = b.dataset.s; showSec(); window.scrollTo(0,0); });
+  showSec();
   document.getElementById('defSave').onclick = saveDefinicoes;
   paintEpocaCard();
   paintTeamCard();
