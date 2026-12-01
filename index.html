@@ -1193,12 +1193,14 @@ function openComShareSheet(c){
     <h2>Enviar comunicado</h2>
     <p style="color:var(--muted);font-size:13.5px;margin-top:-8px;">${escapeHtml(c.title || 'Sem assunto')} · ${formatDatePT(c.date)}</p>
     <div class="stack" style="margin-top:8px;">
+      <button class="btn btn-secondary" id="csPrev">👁️ Pré-visualizar</button>
       <button class="btn btn-primary" id="csWhats">WhatsApp / outra app (cartaz)</button>
       <button class="btn btn-secondary" id="csMail">Email (cartaz)</button>
       <button class="btn btn-secondary" id="csDown">Descarregar imagem</button>
       <button class="btn btn-ghost" id="csClose">Fechar</button>
     </div>`);
   document.getElementById('csClose').onclick = closeSheet;
+  document.getElementById('csPrev').onclick = async ()=> openPosterPreview(await comPosterCanvas(c));
   document.getElementById('csMail').onclick = ()=> runComShare('mail', c);
   document.getElementById('csWhats').onclick = ()=> runComShare('whats', c);
   document.getElementById('csDown').onclick = ()=> runComShare('down', c);
@@ -1222,6 +1224,7 @@ function openComunicadoEditor(id){
     <canvas id="coCanvas" width="${POSTER_W}" height="${POSTER_H}" style="width:100%;height:auto;border-radius:14px;border:1px solid rgba(255,255,255,0.1);"></canvas>
     <div class="card-sub" id="coWarn" style="color:var(--danger);display:none;margin-top:6px;">O texto é muito grande e não cabe todo no cartaz. Encurta-o.</div>
     <div class="stack" style="margin-top:14px;">
+      <button class="btn btn-secondary" id="coPrev">👁️ Pré-visualizar antes de enviar</button>
       <button class="btn btn-primary" id="coSave">Guardar</button>
       <button class="btn btn-secondary" id="coWhats">WhatsApp / outra app (cartaz)</button>
       <button class="btn btn-secondary" id="coMail">Email (cartaz)</button>
@@ -1256,6 +1259,10 @@ function openComunicadoEditor(id){
   };
   const needText = ()=>{ read(); if(!c.title && !c.body.trim()){ showToast('Escreve o assunto ou o texto primeiro', true); return false; } return true; };
   document.getElementById('coCancel').onclick = ()=>{ closeSheet(); render(); };
+  document.getElementById('coPrev').onclick = async ()=>{
+    if(!needText()) return;
+    openPosterPreview(await comPosterCanvas(c), {sendLabel:'Enviar…', onSend: async ()=>{ await persist(); openComShareSheet(c); }});
+  };
   document.getElementById('coSave').onclick = async ()=>{
     if(!needText()) return;
     if(await persist()){ closeSheet(); render(); showToast('Comunicado guardado'); }
@@ -1344,6 +1351,26 @@ function shareTextOnly(txt){
   closeSheet();
   if(navigator.share){ return navigator.share({text: txt}).catch(e=>{ if(!(e && e.name==='AbortError')) window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank'); }); }
   window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+}
+
+/* pré-visualização em ecrã inteiro (antes de enviar) */
+function openPosterPreview(canvas, opts){
+  opts = opts || {};
+  const old = document.getElementById('posterPrev'); if(old) old.remove();
+  const d = document.createElement('div');
+  d.id = 'posterPrev';
+  d.style.cssText = 'position:fixed;inset:0;z-index:1000;background:#030a0e;display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 16px calc(16px + env(safe-area-inset-bottom));overflow:auto;';
+  d.innerHTML = `
+    <div style="font-weight:800;font-size:16px;color:var(--white);">Pré-visualização</div>
+    <img alt="Pré-visualização" src="${canvas.toDataURL('image/png')}" style="max-width:min(100%,520px);max-height:calc(100vh - 190px);width:auto;height:auto;object-fit:contain;border-radius:14px;border:1px solid rgba(255,255,255,0.12);box-shadow:0 20px 50px -20px rgba(0,0,0,0.8);">
+    <div style="display:flex;gap:10px;width:min(100%,520px);">
+      <button type="button" class="btn btn-secondary" id="ppBack" style="flex:1;">← ${opts.onSend ? 'Voltar a editar' : 'Fechar'}</button>
+      ${opts.onSend ? `<button type="button" class="btn btn-primary" id="ppSend" style="flex:1;">${opts.sendLabel || 'Enviar'}</button>` : ''}
+    </div>`;
+  document.body.appendChild(d);
+  document.getElementById('ppBack').onclick = ()=> d.remove();
+  const s = document.getElementById('ppSend');
+  if(s) s.onclick = ()=>{ d.remove(); opts.onSend(); };
 }
 
 /* ===================================================================
@@ -1462,6 +1489,7 @@ function openPlanShareSheet(pl){
     <h2>Enviar plano semanal</h2>
     <p style="color:var(--muted);font-size:13.5px;margin-top:-8px;">${dm(pl.from)} a ${dm(pl.to)}</p>
     <div class="stack" style="margin-top:8px;">
+      <button class="btn btn-secondary" id="psPrev">👁️ Pré-visualizar</button>
       <button class="btn btn-primary" id="psWhats">WhatsApp / outra app (cartaz)</button>
       <button class="btn btn-secondary" id="psTexto">WhatsApp: enviar como texto</button>
       <button class="btn btn-secondary" id="psMail">Email (cartaz)</button>
@@ -1469,6 +1497,7 @@ function openPlanShareSheet(pl){
       <button class="btn btn-ghost" id="psClose">Fechar</button>
     </div>`);
   document.getElementById('psClose').onclick = closeSheet;
+  document.getElementById('psPrev').onclick = async ()=> openPosterPreview(await planPosterCanvas(pl));
   document.getElementById('psMail').onclick = ()=> runPlanShare('mail', pl);
   document.getElementById('psWhats').onclick = ()=> runPlanShare('whats', pl);
   document.getElementById('psTexto').onclick = ()=> runPlanShare('texto', pl);
@@ -1576,6 +1605,7 @@ function openPlanoEditor(id){
     <div class="field-label">Pré-visualização do cartaz</div>
     <canvas id="plCanvas" width="${POSTER_W}" height="${POSTER_H}" style="width:100%;height:auto;border-radius:14px;border:1px solid rgba(255,255,255,0.1);"></canvas>
     <div class="stack" style="margin-top:14px;">
+      <button class="btn btn-secondary" id="plPrev">👁️ Pré-visualizar antes de enviar</button>
       <button class="btn btn-primary" id="plSave">Guardar</button>
       <button class="btn btn-secondary" id="plWhats">WhatsApp / outra app (cartaz)</button>
       <button class="btn btn-secondary" id="plTexto">WhatsApp: enviar como texto</button>
@@ -1604,6 +1634,10 @@ function openPlanoEditor(id){
   };
   const ok = ()=>{ sync(); if(!pl.items.length){ showToast('Acrescenta pelo menos um treino ou jogo', true); return false; } return true; };
   document.getElementById('plClose').onclick = ()=>{ closeSheet(); render(); };
+  document.getElementById('plPrev').onclick = async ()=>{
+    if(!ok()) return;
+    openPosterPreview(await planPosterCanvas(pl), {sendLabel:'Enviar…', onSend: async ()=>{ await persist(); openPlanShareSheet(pl); }});
+  };
   document.getElementById('plSave').onclick = async ()=>{ if(!ok()) return; if(await persist()){ closeSheet(); render(); showToast('Plano guardado'); } };
   [['Mail','mail'],['Whats','whats'],['Texto','texto'],['Down','down']].forEach(([n,k])=>{
     document.getElementById('pl'+n).onclick = async ()=>{ if(!ok()) return; await persist(); runPlanShare(k, pl); };
@@ -1812,6 +1846,7 @@ function openPJShareSheet(pl){
     <h2>Enviar plano de jogo</h2>
     <p style="color:var(--muted);font-size:13.5px;margin-top:-8px;">${escapeHtml(pl.home||'')} vs ${escapeHtml(pl.away||'')} · ${dm(pl.date)}</p>
     <div class="stack" style="margin-top:8px;">
+      <button class="btn btn-secondary" id="pjsPrev">👁️ Pré-visualizar</button>
       <button class="btn btn-primary" id="pjsWhats">WhatsApp / outra app (cartaz)</button>
       <button class="btn btn-secondary" id="pjsTexto">WhatsApp: enviar como texto</button>
       <button class="btn btn-secondary" id="pjsMail">Email (cartaz)</button>
@@ -1819,6 +1854,7 @@ function openPJShareSheet(pl){
       <button class="btn btn-ghost" id="pjsClose">Fechar</button>
     </div>`);
   document.getElementById('pjsClose').onclick = closeSheet;
+  document.getElementById('pjsPrev').onclick = async ()=> openPosterPreview(await pjPosterCanvas(pl));
   document.getElementById('pjsMail').onclick = ()=> runPJShare('mail', pl);
   document.getElementById('pjsWhats').onclick = ()=> runPJShare('whats', pl);
   document.getElementById('pjsTexto').onclick = ()=> runPJShare('texto', pl);
@@ -1963,6 +1999,7 @@ function openPJEditor(id){
     <canvas id="pjCanvas" width="${PJ_W}" height="${PJ_H}" style="width:100%;height:auto;border-radius:14px;border:1px solid rgba(255,255,255,0.1);"></canvas>
     <div class="card-sub" id="pjWarn" style="color:var(--danger);display:none;margin-top:6px;">O texto é muito grande e não cabe todo no cartaz. Encurta-o.</div>
     <div class="stack" style="margin-top:14px;">
+      <button class="btn btn-secondary" id="pjPrev">👁️ Pré-visualizar antes de enviar</button>
       <button class="btn btn-primary" id="pjSave">Guardar</button>
       <button class="btn btn-secondary" id="pjWhats">WhatsApp / outra app (cartaz)</button>
       <button class="btn btn-secondary" id="pjTexto">WhatsApp: enviar como texto</button>
@@ -2005,6 +2042,10 @@ function openPJEditor(id){
   };
   const ok = ()=>{ read(); if(!pl.home && !pl.away){ showToast('Escreve o nome das equipas', true); return false; } return true; };
   document.getElementById('pjClose').onclick = ()=>{ closeSheet(); render(); };
+  document.getElementById('pjPrev').onclick = async ()=>{
+    if(!ok()) return;
+    openPosterPreview(await pjPosterCanvas(pl), {sendLabel:'Enviar…', onSend: async ()=>{ await persist(); openPJShareSheet(pl); }});
+  };
   document.getElementById('pjSave').onclick = async ()=>{ if(!ok()) return; if(await persist()){ closeSheet(); render(); showToast('Plano guardado'); } };
   [['Mail','mail'],['Whats','whats'],['Texto','texto'],['Down','down']].forEach(([n,k])=>{
     document.getElementById('pj'+n).onclick = async ()=>{ if(!ok()) return; await persist(); runPJShare(k, pl); };
