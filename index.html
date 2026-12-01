@@ -285,6 +285,7 @@ input[type=time]:focus{outline:none;border-color:var(--gold);}
 .home-logo-side{display:none;}
 @media (min-width:900px){
   .home-blank{display:none;}
+  .home-wrap{transform:translateX(-150px);}
   .home-logo-side{display:block;position:absolute;top:0;left:calc(100% + 40px);height:356px;width:auto;max-width:calc((100vw - 560px)/2 - 70px);object-fit:contain;object-position:left top;opacity:.95;filter:drop-shadow(0 14px 30px rgba(0,0,0,0.5));pointer-events:none;}
 }
 .menu-btn:active{transform:scale(0.985);border-color:rgba(92,192,224,0.55);}
@@ -378,6 +379,9 @@ input[type=time]:focus{outline:none;border-color:var(--gold);}
       <div class="club">União Desportiva Beiriz</div>
       <h1 id="headerTitle">· Gestão</h1>
     </div>
+    <button class="logout-btn" id="btnSettings" title="Definições" aria-label="Definições">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
     <button class="logout-btn" id="btnLogout" title="Sair">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
     </button>
@@ -733,6 +737,7 @@ function enterApp(){
   checkFridaySummaryOnOpen();
 }
 
+document.getElementById('btnSettings').onclick = ()=>{ goTo('definicoes'); };
 document.getElementById('btnLogout').onclick = ()=>{
   clearRemembered();
   document.getElementById('rememberMe').checked = false;
@@ -812,7 +817,7 @@ const MENU = [
   {id:'mensalidades', icon:'💶', label:'Mensalidades', sub:'Pagamentos dos atletas'},
   {id:'convocados', icon:'📣', label:'Convocados', sub:'Cartaz do jogo'},
   {id:'comunicacao', icon:'📢', label:'Comunicação', sub:'Comunicados e planos'},
-  {id:'definicoes', icon:'⚙️', label:'Definições', sub:'Conta, acessos e avisos'}
+  {id:'definicoes', icon:'⚙️', label:'Definições', sub:'Conta, acessos e avisos', hidden:true}
 ];
 
 function renderInicio(wrap){
@@ -821,7 +826,7 @@ function renderInicio(wrap){
     <div class="home-blank"><img class="home-logo" src="${crest ? crest.src : ''}" alt="União Desportiva Beiriz"></div>
     <div class="home-wrap">
     <img class="home-logo-side" src="${crest ? crest.src : ''}" alt="">
-    <nav class="big-menu" id="bigMenu">${MENU.map(m=>`
+    <nav class="big-menu" id="bigMenu">${MENU.filter(m=>!m.hidden).map(m=>`
       <button type="button" class="menu-btn" data-tab="${m.id}">
         <span class="mi">${m.icon}</span>
         <span class="mt"><b>${m.label}</b><small>${m.sub}</small></span>
