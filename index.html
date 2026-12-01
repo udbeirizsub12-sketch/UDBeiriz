@@ -1269,6 +1269,83 @@ function openComunicadoEditor(id){
   });
 }
 
+/* base comum dos cartazes novos: fundo, cabeçalho com brasão e etiqueta do escalão */
+function drawPosterBase(ctx, W, H, crest){
+  const M = 72, GOLD = '#ffd400', WHITE = '#f4fbff';
+  ctx.clearRect(0, 0, W, H);
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#05121a'); bg.addColorStop(0.55, '#0a2233'); bg.addColorStop(1, '#06151f');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const glow = ctx.createRadialGradient(W*0.92, 0, 0, W*0.92, 0, 700);
+  glow.addColorStop(0, 'rgba(92,192,224,0.17)'); glow.addColorStop(1, 'rgba(92,192,224,0)');
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+  const glow2 = ctx.createRadialGradient(0, H*0.55, 0, 0, H*0.55, 700);
+  glow2.addColorStop(0, 'rgba(92,192,224,0.10)'); glow2.addColorStop(1, 'rgba(92,192,224,0)');
+  ctx.fillStyle = glow2; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(92,192,224,0.07)'; ctx.lineWidth = 2;
+  [[-100,420,520,-100],[-100,760,860,-100],[200,H+80,W+80,380],[-80,1100,640,H+100]].forEach(l=>{
+    ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(l[2], l[3]); ctx.stroke();
+  });
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  let tx = M;
+  if(crest && crest.width){
+    const ch = 124, cw = ch * crest.width / crest.height;
+    ctx.drawImage(crest, M, 46, cw, ch);
+    tx = M + cw + 28;
+  }
+  ctx.fillStyle = WHITE; ctx.font = `bold 44px ${POSTER_FONT}`;
+  ctx.fillText('UNIÃO DESPORTIVA', tx, 100);
+  ctx.fillText('DE BEIRIZ', tx, 150);
+  const esc = currentUser && currentUser.escalao;
+  if(esc){
+    const label = esc.toUpperCase(), padX = 30, maxW = 300 - 2*padX;
+    fitFont(ctx, label, 'bold', maxW, 46, 24);
+    const txt = ellipsize(ctx, label, maxW);
+    const bw = ctx.measureText(txt).width + 2*padX, bh = 78, bx = W - M - bw, by = 70, r = 18;
+    ctx.fillStyle = GOLD;
+    ctx.beginPath();
+    ctx.moveTo(bx + r, by); ctx.lineTo(bx + bw - r, by); ctx.arcTo(bx + bw, by, bx + bw, by + r, r);
+    ctx.lineTo(bx + bw, by + bh - r); ctx.arcTo(bx + bw, by + bh, bx + bw - r, by + bh, r);
+    ctx.lineTo(bx + r, by + bh); ctx.arcTo(bx, by + bh, bx, by + bh - r, r);
+    ctx.lineTo(bx, by + r); ctx.arcTo(bx, by, bx + r, by, r); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#06141d'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(txt, bx + bw/2, by + bh/2 + 2);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  }
+  ctx.fillStyle = GOLD; ctx.fillRect(M, 204, 96, 8);
+}
+function rrect(ctx, x, y, w, hh, r){
+  ctx.beginPath(); ctx.moveTo(x+r, y); ctx.lineTo(x+w-r, y); ctx.arcTo(x+w, y, x+w, y+r, r);
+  ctx.lineTo(x+w, y+hh-r); ctx.arcTo(x+w, y+hh, x+w-r, y+hh, r);
+  ctx.lineTo(x+r, y+hh); ctx.arcTo(x, y+hh, x, y+hh-r, r);
+  ctx.lineTo(x, y+r); ctx.arcTo(x, y, x+r, y, r); ctx.closePath();
+}
+function iconArrow(ctx, x, y, s){ ctx.fillStyle = '#ffd400'; ctx.fillRect(x, y - s*0.16, s*0.55, s*0.32); ctx.beginPath(); ctx.moveTo(x+s*0.5, y - s*0.45); ctx.lineTo(x+s, y); ctx.lineTo(x+s*0.5, y + s*0.45); ctx.closePath(); ctx.fill(); }
+function iconClock(ctx, x, y, s){ const cx = x + s/2, cy = y, r = s*0.46; ctx.strokeStyle = '#5cc0e0'; ctx.lineWidth = Math.max(2.5, s*0.09); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.stroke(); ctx.beginPath(); ctx.moveTo(cx, cy - r*0.62); ctx.lineTo(cx, cy); ctx.lineTo(cx + r*0.5, cy + r*0.3); ctx.stroke(); }
+function iconPin(ctx, x, y, s){ const cx = x + s/2, top = y - s*0.5; ctx.fillStyle = '#5cc0e0'; ctx.beginPath(); ctx.arc(cx, top + s*0.36, s*0.36, Math.PI, 0); ctx.lineTo(cx, top + s*1.05); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#0a2233'; ctx.beginPath(); ctx.arc(cx, top + s*0.36, s*0.14, 0, Math.PI*2); ctx.fill(); }
+function posterFooter(ctx, W, y){ ctx.fillStyle = '#ffd400'; ctx.textAlign = 'center'; ctx.font = `italic bold 62px ${POSTER_FONT}`; ctx.fillText('Força UDB!', W/2, y); ctx.textAlign = 'left'; }
+
+/* envio comum dos cartazes: WhatsApp / email (imagem) / descarregar */
+async function sendPosterCanvas(kind, canvas, fileName, {subject, bodyText, shareText, emailTitle} = {}){
+  const blob = canvasToPngBlob(canvas);
+  if(kind === 'whats'){ closeSheet(); shareImageFile(blob, fileName, shareText); }
+  else if(kind === 'down'){ closeSheet(); fallbackDownloadBlob(blob, fileName); }
+  else{
+    openEmailPromptSheet(emailTitle || 'Enviar por email', async (email)=>{
+      showToast('A enviar...');
+      try{
+        await sendMail({to: email, subject, bodyText, attachment: {filename: fileName, mimeType:'image/png', base64Data: canvas.toDataURL('image/png').split(',')[1]}});
+        showToast('Email enviado para ' + email);
+      }catch(e){ console.error(e); showToast('Falha ao enviar email', true); }
+    }, currentUser.email);
+  }
+}
+function shareTextOnly(txt){
+  closeSheet();
+  if(navigator.share){ return navigator.share({text: txt}).catch(e=>{ if(!(e && e.name==='AbortError')) window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank'); }); }
+  window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+}
+
 /* ===================================================================
    PLANO SEMANAL (treinos + jogo da semana, em PDF editável)
    =================================================================== */
@@ -1296,10 +1373,6 @@ function planSortedItems(pl){
   return pl.items.slice().sort((a,b)=> DIAS_PT.indexOf(a.day)-DIAS_PT.indexOf(b.day) || String(a.start||'').localeCompare(String(b.start||'')));
 }
 function planMatchText(it){ return it.home ? `${CLUBE_CURTO} vs ${it.opp||'—'}` : `${it.opp||'—'} vs ${CLUBE_CURTO}`; }
-function planFileName(pl){
-  const esc = String(currentUser.escalao||'UDB').replace(/[^A-Za-z0-9]+/g,'');
-  return `Plano_Semanal_${esc}_${(pl.from||'').replace(/-/g,'')}.pdf`;
-}
 function planText(pl){
   let t = `📝 Plano Semanal ( ${dm(pl.from)} a ${dm(pl.to)} ):\n`;
   planSortedItems(pl).forEach(it=>{
@@ -1316,118 +1389,83 @@ function planText(pl){
   return t.trim();
 }
 
-function buildPlanoPDF(pl){
-  const { jsPDF } = window.jspdf;
-  const doc = new jsPDF({unit:'mm', format:'a4'});
-  const W = 210, H = 297, M = 20;
-  const NAVY = [10,31,43], GOLD = [255,212,0], GOLDD = [224,172,0], BLUE = [28,127,163], LIGHT = [92,192,224], TEXT = [30,40,50], GREY = [110,125,135];
-  const crest = document.querySelector('#screenApp header .crest');
-  const addCrest = (x,y,hgt)=>{
-    if(!crest || !crest.src || !crest.naturalWidth) return 0;
-    const w = hgt * crest.naturalWidth / crest.naturalHeight;
-    try{ doc.addImage(crest.src, 'PNG', x, y, w, hgt); }catch(e){ return 0; }
-    return w;
-  };
-  const bigHeader = ()=>{
-    doc.setFillColor(...NAVY); doc.rect(0,0,W,50,'F');
-    doc.setFillColor(...GOLD); doc.rect(0,50,W,3,'F');
-    const cw = addCrest(M, 8, 34);
-    const tx = M + (cw ? cw + 8 : 0);
-    doc.setTextColor(...LIGHT); doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
-    doc.text('UNIÃO DESPORTIVA BEIRIZ', tx, 20);
-    doc.setTextColor(...GOLD); doc.setFontSize(27);
-    doc.text('PLANO SEMANAL', tx, 33);
-    doc.setTextColor(255,255,255); doc.setFont('helvetica','normal'); doc.setFontSize(10.5);
-    doc.text([currentUser.escalao, `${dm(pl.from)} a ${dm(pl.to)}`].filter(Boolean).join('  ·  '), tx, 42);
-  };
-  const smallHeader = ()=>{
-    doc.setFillColor(...NAVY); doc.rect(0,0,W,16,'F');
-    doc.setFillColor(...GOLD); doc.rect(0,16,W,1.6,'F');
-    const cw = addCrest(M, 3, 10);
-    doc.setTextColor(...GOLD); doc.setFont('helvetica','bold'); doc.setFontSize(10);
-    doc.text('PLANO SEMANAL', M + (cw ? cw + 4 : 0), 10);
-  };
-  const footer = (n,total)=>{
-    doc.setDrawColor(...GOLD); doc.setLineWidth(0.8); doc.line(M, H-16, W-M, H-16);
-    doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(8.5);
-    doc.text('União Desportiva Beiriz  ·  Força UDB!', M, H-10);
-    doc.text(`${n}/${total}`, W-M, H-10, {align:'right'});
-  };
-  /* ícones desenhados (os PDF não suportam emojis) */
-  const arrow = (x,y)=>{ doc.setFillColor(...GOLDD); doc.rect(x, y-0.7, 3, 1.4, 'F'); doc.triangle(x+3, y-2.4, x+3, y+2.4, x+6, y, 'F'); };
-  const clock = (x,y)=>{ doc.setDrawColor(...BLUE); doc.setLineWidth(0.5); doc.circle(x+2.4, y-1.3, 2.4, 'S'); doc.line(x+2.4, y-1.3, x+2.4, y-2.8); doc.line(x+2.4, y-1.3, x+3.6, y-0.7); };
-  const pin = (x,y)=>{ doc.setFillColor(...BLUE); doc.circle(x+2.4, y-2.4, 1.9, 'F'); doc.triangle(x+0.7, y-1.4, x+4.1, y-1.4, x+2.4, y+1.4, 'F'); doc.setFillColor(255,255,255); doc.circle(x+2.4, y-2.4, 0.7, 'F'); };
-
-  bigHeader();
-  let y = 70;
-  const limit = H - 26;
-  const need = (n)=>{ if(y + n > limit){ doc.addPage(); smallHeader(); y = 32; } };
-  const items = planSortedItems(pl);
-  if(!items.length){
-    doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(12);
-    doc.text('Sem treinos nem jogos neste plano.', M, y);
-  }
-  items.forEach(it=>{
-    const isGame = it.kind==='jogo';
-    const hora = isGame ? fmtHora(it.start) : (fmtHora(it.start) + (it.end ? ' às ' + fmtHora(it.end) : ''));
-    const rows = 1 + (hora?1:0) + (isGame ? (it.comp?1:0) + 1 : 0) + (it.place?1:0);
-    const blockH = 8 + (hora?8:0) + (isGame ? (it.comp?7:0) + 9 : 0) + (it.place?8:0) + 6;
-    need(blockH + 4);
-    const top = y;
-    if(isGame){
-      doc.setFillColor(255,248,214); doc.roundedRect(M-4, top-8, W-2*M+8, blockH+2, 2.5, 2.5, 'F');
-      doc.setFillColor(...GOLD); doc.rect(M-4, top-8, 2.2, blockH+2, 'F');
-    }
-    arrow(M, y-1.6);
-    doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(14);
-    doc.text(it.day + (isGame ? '  ·  JOGO' : ''), M+9, y);
-    y += 9;
-    if(hora){ clock(M, y); doc.setTextColor(...TEXT); doc.setFont('helvetica','normal'); doc.setFontSize(12); doc.text(hora, M+9, y); y += 8.5; }
-    if(isGame){
-      if(it.comp){ doc.setTextColor(...BLUE); doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.text(String(it.comp).toUpperCase(), M+9, y); y += 7; }
-      doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(14);
-      doc.text(planMatchText(it), M+9, y); y += 9;
-    }
-    if(it.place){ pin(M, y); doc.setTextColor(...TEXT); doc.setFont('helvetica','normal'); doc.setFontSize(12); doc.text(it.place, M+9, y); y += 8; }
-    y += 9;
-  });
-  const total = doc.getNumberOfPages();
-  for(let i=1;i<=total;i++){ doc.setPage(i); footer(i,total); }
-  return doc;
+function planBlock(it){
+  const g = it.kind === 'jogo';
+  const hora = g ? fmtHora(it.start) : (fmtHora(it.start) + (it.end ? ' às ' + fmtHora(it.end) : ''));
+  const rows = [{k:'day', t: it.day + (g ? '  ·  JOGO' : ''), y:46}];
+  let y = 46;
+  if(hora){ y += 54; rows.push({k:'time', t:hora, y}); }
+  if(g && it.comp){ y += 46; rows.push({k:'comp', t:String(it.comp).toUpperCase(), y}); }
+  if(g){ y += 54; rows.push({k:'match', t:planMatchText(it), y}); }
+  if(it.place){ y += 50; rows.push({k:'place', t:it.place, y}); }
+  return {g, rows, h: y + 30};
 }
-
+function drawPlanoPoster(canvas, pl, crest){
+  const ctx = canvas.getContext('2d');
+  if(!ctx) return;
+  const W = POSTER_W, H = POSTER_H, M = 72, GOLD = '#ffd400', BLUE = '#5cc0e0', WHITE = '#f4fbff';
+  drawPosterBase(ctx, W, H, crest);
+  ctx.fillStyle = GOLD;
+  fitFont(ctx, 'PLANO SEMANAL', 'italic bold', W - 2*M, 100, 60);
+  ctx.fillText('PLANO SEMANAL', M, 316);
+  ctx.fillStyle = BLUE; ctx.font = `bold 32px ${POSTER_FONT}`;
+  ctx.fillText(`${dm(pl.from)} A ${dm(pl.to)}`, M, 368);
+  const items = planSortedItems(pl);
+  const top = 430, bottom = 1226;
+  if(!items.length){
+    ctx.fillStyle = 'rgba(244,251,255,0.4)'; ctx.font = `bold 36px ${POSTER_FONT}`; ctx.fillText('Sem treinos nem jogos.', M, top + 40);
+  }
+  const blocks = items.map(planBlock);
+  const GAP = 34;
+  const total = blocks.reduce((s,b)=> s + b.h, 0) + GAP * Math.max(0, blocks.length - 1);
+  const s = Math.min(1, (bottom - top) / Math.max(total, 1));
+  const innerW = (W - 2*M) / s;
+  let y = top;
+  blocks.forEach((b, i)=>{
+    ctx.save(); ctx.translate(M, y); ctx.scale(s, s);
+    if(b.g){
+      ctx.fillStyle = 'rgba(255,212,0,0.11)'; rrect(ctx, -22, -18, innerW + 44, b.h + 4, 22); ctx.fill();
+      ctx.fillStyle = GOLD; ctx.fillRect(-22, -18, 8, b.h + 4);
+    }
+    b.rows.forEach(r=>{
+      if(r.k === 'day'){ iconArrow(ctx, 0, r.y - 14, 36); ctx.fillStyle = WHITE; ctx.font = `bold 46px ${POSTER_FONT}`; ctx.fillText(r.t, 58, r.y); }
+      else if(r.k === 'time'){ iconClock(ctx, 2, r.y - 11, 34); ctx.fillStyle = WHITE; ctx.font = `600 36px ${POSTER_FONT}`; ctx.fillText(r.t, 58, r.y); }
+      else if(r.k === 'comp'){ ctx.fillStyle = BLUE; ctx.font = `bold 28px ${POSTER_FONT}`; ctx.fillText(ellipsize(ctx, r.t, innerW - 58), 58, r.y); }
+      else if(r.k === 'match'){ ctx.fillStyle = GOLD; fitFont(ctx, r.t, 'bold', innerW - 58, 48, 28); ctx.fillText(ellipsize(ctx, r.t, innerW - 58), 58, r.y); }
+      else if(r.k === 'place'){ iconPin(ctx, 4, r.y - 12, 32); ctx.fillStyle = 'rgba(244,251,255,0.85)'; ctx.font = `500 32px ${POSTER_FONT}`; ctx.fillText(ellipsize(ctx, r.t, innerW - 58), 58, r.y); }
+    });
+    ctx.restore();
+    y += b.h * s + GAP * s;
+  });
+  posterFooter(ctx, W, 1306);
+}
+async function planPosterCanvas(pl){
+  const canvas = document.createElement('canvas'); canvas.width = POSTER_W; canvas.height = POSTER_H;
+  drawPlanoPoster(canvas, pl, await loadCrest());
+  return canvas;
+}
+function planFileName(pl){
+  const esc = String(currentUser.escalao||'UDB').replace(/[^A-Za-z0-9]+/g,'');
+  return `Plano_Semanal_${esc}_${(pl.from||'').replace(/-/g,'')}.png`;
+}
 async function runPlanShare(kind, pl){
-  const fileName = planFileName(pl);
-  if(kind==='texto'){
-    closeSheet();
-    const txt = planText(pl);
-    if(navigator.share){ try{ await navigator.share({text: txt}); return; }catch(e){ if(e && e.name==='AbortError') return; } }
-    window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
-    return;
-  }
-  const doc = buildPlanoPDF(pl);
-  if(kind==='whats'){ closeSheet(); shareOrEmailPDF(doc, fileName); }
-  else if(kind==='down'){ closeSheet(); fallbackDownloadBlob(doc.output('blob'), fileName); }
-  else{
-    openEmailPromptSheet('Enviar plano semanal por email', async (email)=>{
-      showToast('A gerar PDF e a enviar...');
-      await shareOrEmailPDF(doc, fileName, {
-        toEmail: email,
-        emailSubject: `${currentUser.escalao ? currentUser.escalao + ' — ' : ''}Plano Semanal ${dm(pl.from)} a ${dm(pl.to)}`,
-        emailBody: planText(pl) + '\n\n(Em anexo o plano semanal em PDF.)'
-      });
-    }, currentUser.email);
-  }
+  if(kind === 'texto') return shareTextOnly(planText(pl));
+  const canvas = await planPosterCanvas(pl);
+  sendPosterCanvas(kind, canvas, planFileName(pl), {
+    emailTitle: 'Enviar plano semanal por email',
+    subject: `${currentUser.escalao ? currentUser.escalao + ' — ' : ''}Plano Semanal ${dm(pl.from)} a ${dm(pl.to)}`,
+    bodyText: planText(pl) + '\n\n(Em anexo o cartaz do plano semanal.)'
+  });
 }
 function openPlanShareSheet(pl){
   openSheetRaw(`
     <h2>Enviar plano semanal</h2>
     <p style="color:var(--muted);font-size:13.5px;margin-top:-8px;">${dm(pl.from)} a ${dm(pl.to)}</p>
     <div class="stack" style="margin-top:8px;">
-      <button class="btn btn-primary" id="psMail">Email (PDF)</button>
-      <button class="btn btn-secondary" id="psWhats">WhatsApp / outra app (PDF)</button>
+      <button class="btn btn-primary" id="psWhats">WhatsApp / outra app (cartaz)</button>
       <button class="btn btn-secondary" id="psTexto">WhatsApp: enviar como texto</button>
-      <button class="btn btn-secondary" id="psDown">Descarregar PDF</button>
+      <button class="btn btn-secondary" id="psMail">Email (cartaz)</button>
+      <button class="btn btn-secondary" id="psDown">Descarregar imagem</button>
       <button class="btn btn-ghost" id="psClose">Fechar</button>
     </div>`);
   document.getElementById('psClose').onclick = closeSheet;
@@ -1514,6 +1552,7 @@ function openPlanoEditor(id){
   function paintItems(){
     const box = document.getElementById('plItems');
     box.innerHTML = pl.items.length ? pl.items.map(rowHtml).join('') : '<div class="card-sub" style="padding:6px 0;">Ainda sem treinos nem jogos. Usa os botões abaixo.</div>';
+    if(typeof plSchedule === 'function') plSchedule();
     box.querySelectorAll('[data-rm]').forEach(b=> b.onclick = ()=>{ sync(); pl.items.splice(+b.dataset.rm,1); paintItems(); });
     box.querySelectorAll('[data-ha]').forEach(b=> b.onclick = ()=>{
       sync();
@@ -1534,15 +1573,28 @@ function openPlanoEditor(id){
       <button type="button" class="ghost-btn" id="plAddT" style="justify-content:center;">+ Treino</button>
       <button type="button" class="ghost-btn" id="plAddJ" style="justify-content:center;">+ Jogo</button>
     </div>
+    <div class="field-label">Pré-visualização do cartaz</div>
+    <canvas id="plCanvas" width="${POSTER_W}" height="${POSTER_H}" style="width:100%;height:auto;border-radius:14px;border:1px solid rgba(255,255,255,0.1);"></canvas>
     <div class="stack" style="margin-top:14px;">
       <button class="btn btn-primary" id="plSave">Guardar</button>
-      <button class="btn btn-secondary" id="plMail">Email (PDF)</button>
-      <button class="btn btn-secondary" id="plWhats">WhatsApp / outra app (PDF)</button>
+      <button class="btn btn-secondary" id="plWhats">WhatsApp / outra app (cartaz)</button>
       <button class="btn btn-secondary" id="plTexto">WhatsApp: enviar como texto</button>
-      <button class="btn btn-secondary" id="plDown">Descarregar PDF</button>
+      <button class="btn btn-secondary" id="plMail">Email (cartaz)</button>
+      <button class="btn btn-secondary" id="plDown">Descarregar imagem</button>
       <button class="btn btn-ghost" id="plClose">Fechar</button>
     </div>`);
+  let plT = null;
+  const plRedraw = async ()=>{
+    const cv = document.getElementById('plCanvas'); if(!cv) return;
+    sync();
+    const crest = await loadCrest();
+    if(document.getElementById('plCanvas') !== cv) return;
+    drawPlanoPoster(cv, pl, crest);
+  };
+  const plSchedule = ()=>{ clearTimeout(plT); plT = setTimeout(plRedraw, 250); };
+  sheetContent.oninput = sheetContent.onchange = plSchedule;
   paintItems();
+  plRedraw();
   document.getElementById('plAddT').onclick = ()=>{ sync(); pl.items.push({id:uid(), kind:'treino', day:'Terça-feira', start:'18:30', end:'19:45', place:lastPlace()}); paintItems(); };
   document.getElementById('plAddJ').onclick = ()=>{ sync(); pl.items.push({id:uid(), kind:'jogo', day:'Sábado', start:'09:00', comp:'', opp:'', home:true, place:LOCAL_CASA}); paintItems(); };
   const persist = async ()=>{
@@ -1603,10 +1655,6 @@ function pjCabecalho(pl){
 }
 function pjCorpo(pl){ return String(pl.body||'').replace(/\{dia\}/g, pjDiaSemana(pl.date).toLowerCase()); }
 function pjMapsLink(pl){ return (pl.maps||'').trim(); }
-function pjFileName(pl){
-  const esc = String(currentUser.escalao||'UDB').replace(/[^A-Za-z0-9]+/g,'');
-  return `Plano_de_Jogo_${esc}_${(pl.date||'').replace(/-/g,'')}.pdf`;
-}
 function pjText(pl){
   let t = `${pl.saud||''}\n\n`;
   const cab = pjCabecalho(pl); if(cab) t += `ℹ️ ${cab}\n\n`;
@@ -1637,173 +1685,137 @@ function pjBodyLines(text){
   });
 }
 
-function buildPJPDF(pl){
-  const { jsPDF } = window.jspdf;
-  const doc = new jsPDF({unit:'mm', format:'a4'});
-  const W = 210, H = 297, M = 20;
-  const NAVY = [10,31,43], GOLD = [255,212,0], GOLDD = [224,172,0], BLUE = [28,127,163], LIGHT = [92,192,224], TEXT = [30,40,50], GREY = [110,125,135];
-  const crest = document.querySelector('#screenApp header .crest');
-  const addCrest = (x,y,hgt)=>{
-    if(!crest || !crest.src || !crest.naturalWidth) return 0;
-    const w = hgt * crest.naturalWidth / crest.naturalHeight;
-    try{ doc.addImage(crest.src, 'PNG', x, y, w, hgt); }catch(e){ return 0; }
-    return w;
-  };
-  const bigHeader = ()=>{
-    doc.setFillColor(...NAVY); doc.rect(0,0,W,50,'F');
-    doc.setFillColor(...GOLD); doc.rect(0,50,W,3,'F');
-    const cw = addCrest(M, 8, 34);
-    const tx = M + (cw ? cw + 8 : 0);
-    doc.setTextColor(...LIGHT); doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
-    doc.text('UNIÃO DESPORTIVA BEIRIZ', tx, 20);
-    doc.setTextColor(...GOLD); doc.setFontSize(27);
-    doc.text('PLANO DE JOGO', tx, 33);
-    doc.setTextColor(255,255,255); doc.setFont('helvetica','normal'); doc.setFontSize(10.5);
-    if(currentUser.escalao) doc.text(currentUser.escalao, tx, 42);
-  };
-  const smallHeader = ()=>{
-    doc.setFillColor(...NAVY); doc.rect(0,0,W,16,'F');
-    doc.setFillColor(...GOLD); doc.rect(0,16,W,1.6,'F');
-    const cw = addCrest(M, 3, 10);
-    doc.setTextColor(...GOLD); doc.setFont('helvetica','bold'); doc.setFontSize(10);
-    doc.text('PLANO DE JOGO', M + (cw ? cw + 4 : 0), 10);
-  };
-  const footer = (n,total)=>{
-    doc.setDrawColor(...GOLD); doc.setLineWidth(0.8); doc.line(M, H-16, W-M, H-16);
-    doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(8.5);
-    doc.text('União Desportiva Beiriz  ·  Força UDB!', M, H-10);
-    doc.text(`${n}/${total}`, W-M, H-10, {align:'right'});
-  };
-  const pinIcon = (x,y)=>{ doc.setFillColor(...BLUE); doc.circle(x+2.4, y-2.4, 1.9, 'F'); doc.triangle(x+0.7, y-1.4, x+4.1, y-1.4, x+2.4, y+1.4, 'F'); doc.setFillColor(255,255,255); doc.circle(x+2.4, y-2.4, 0.7, 'F'); };
-
-  bigHeader();
-  let y = 63;
-  const limit = H - 26;
-  let restyle = ()=>{};
-  const need = (n)=>{ if(y + n > limit){ doc.addPage(); smallHeader(); y = 32; restyle(); } };
-
+const PJ_W = 1080, PJ_H = 1920;
+function drawPJPoster(canvas, pl, crest){
+  const ctx = canvas.getContext('2d');
+  if(!ctx) return {overflow:false};
+  const W = PJ_W, H = PJ_H, M = 72, GOLD = '#ffd400', BLUE = '#5cc0e0', WHITE = '#f4fbff', NAVY = '#06141d';
+  drawPosterBase(ctx, W, H, crest);
+  ctx.fillStyle = GOLD;
+  fitFont(ctx, 'PLANO DE JOGO', 'italic bold', W - 2*M, 104, 60);
+  ctx.fillText('PLANO DE JOGO', M, 316);
+  let y = 372;
   const cab = pjCabecalho(pl);
   if(cab){
-    doc.setTextColor(...BLUE); doc.setFont('helvetica','bold'); doc.setFontSize(12.5);
-    doc.splitTextToSize(cab, W-2*M).forEach(l=>{ doc.text(l, M, y); y += 6.5; });
-    y += 3;
+    ctx.fillStyle = BLUE; ctx.font = `bold 32px ${POSTER_FONT}`;
+    const ls = wrapAll(ctx, cab, W - 2*M).slice(0, 3);
+    ls.forEach((l,i)=> ctx.fillText(l, M, y + 12 + i*42));
+    y += 12 + (ls.length-1)*42 + 52;
   }
-  doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(21);
-  doc.text(`${pjDiaSemana(pl.date).toUpperCase()}  ·  ${dm(pl.date)}`, M, y);
-  doc.setFillColor(...GOLD); doc.rect(M, y+3, 24, 1.6, 'F');
-  y += 12;
+  ctx.fillStyle = WHITE; fitFont(ctx, `${pjDiaSemana(pl.date).toUpperCase()}  ·  ${dm(pl.date)}`, 'bold', W - 2*M, 72, 40);
+  ctx.fillText(`${pjDiaSemana(pl.date).toUpperCase()}  ·  ${dm(pl.date)}`, M, y + 50);
+  y += 84;
 
   /* jogo */
-  doc.setFillColor(232,244,250); doc.roundedRect(M-4, y-2, W-2*M+8, 26, 3, 3, 'F');
-  const fit = (txt)=>{ let s = 17; doc.setFont('helvetica','bold'); doc.setFontSize(s); while(doc.getTextWidth(txt) > 64 && s > 9){ s -= 1; doc.setFontSize(s); } };
-  const cy = y + 11.5;
-  doc.setTextColor(...NAVY);
-  fit(pl.home||''); doc.text(pl.home||'', W/2 - 14, cy, {align:'right'});
-  fit(pl.away||''); doc.text(pl.away||'', W/2 + 14, cy, {align:'left'});
-  doc.setFillColor(...GOLD); doc.circle(W/2, cy-2.2, 6, 'F');
-  doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.text('VS', W/2, cy-0.6, {align:'center'});
-  y += 33;
+  ctx.fillStyle = 'rgba(92,192,224,0.11)'; rrect(ctx, M-20, y, W - 2*M + 40, 190, 26); ctx.fill();
+  const cy = y + 112, half = 400;
+  ctx.fillStyle = WHITE;
+  fitFont(ctx, pl.home||'', 'bold', half, 60, 28); ctx.textAlign = 'right'; ctx.fillText(ellipsize(ctx, pl.home||'', half), W/2 - 62, cy);
+  fitFont(ctx, pl.away||'', 'bold', half, 60, 28); ctx.textAlign = 'left'; ctx.fillText(ellipsize(ctx, pl.away||'', half), W/2 + 62, cy);
+  ctx.fillStyle = GOLD; ctx.beginPath(); ctx.arc(W/2, cy - 18, 44, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = NAVY; ctx.font = `bold 34px ${POSTER_FONT}`; ctx.textAlign = 'center'; ctx.fillText('VS', W/2, cy - 6);
+  ctx.textAlign = 'left';
+  y += 190 + 56;
 
   /* local */
-  if(pl.local || pjMapsLink(pl)){
-    need(24);
-    if(pl.local){
-      pinIcon(M, y);
-      doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.text('LOCAL DO JOGO', M+8, y-1.5);
-      doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(13);
-      const ll = doc.splitTextToSize(pl.local, W-2*M-8);
-      ll.forEach((l,i)=>{ doc.text(l, M+8, y+4.5+i*6); });
-      y += 4.5 + ll.length*6;
-    }
-    if(pjMapsLink(pl)){
-      doc.setTextColor(...BLUE); doc.setFont('helvetica','bold'); doc.setFontSize(11);
-      doc.textWithLink('Ver no Google Maps  >', M+8, y+2, {url: pjMapsLink(pl)});
-      y += 8;
-    }
-    y += 3;
+  if(pl.local){
+    iconPin(ctx, M, y + 36, 48);
+    ctx.fillStyle = GOLD; ctx.font = `bold 22px ${POSTER_FONT}`; ctx.fillText('LOCAL DO JOGO', M + 70, y + 6);
+    ctx.fillStyle = WHITE; ctx.font = `bold 42px ${POSTER_FONT}`;
+    const ls = wrapAll(ctx, pl.local, W - 2*M - 70).slice(0, 2);
+    ls.forEach((l,i)=> ctx.fillText(l, M + 70, y + 52 + i*50));
+    y += 52 + (ls.length-1)*50;
+    const mp = pjMapsLink(pl);
+    if(mp && mp.length <= 42){ ctx.fillStyle = BLUE; ctx.font = `600 28px ${POSTER_FONT}`; ctx.fillText(mp.replace(/^https?:\/\//,''), M + 70, y + 44); y += 44; }
+    y += 58;
   }
 
   /* horas */
   if(pl.hora || pl.conc){
-    need(32);
-    const bw = (W-2*M-8)/2;
-    const box = (x, label, val, fill, txtc)=>{
-      doc.setFillColor(...fill); doc.roundedRect(x, y, bw, 24, 3, 3, 'F');
-      doc.setTextColor(...txtc); doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.text(label, x+6, y+8);
-      doc.setFontSize(22); doc.text(fmtHora(val)||'—', x+6, y+19);
+    const bw = (W - 2*M - 28) / 2, bh = 160;
+    const box = (x, label, val, fill, border, txtc)=>{
+      ctx.fillStyle = fill; rrect(ctx, x, y, bw, bh, 26); ctx.fill();
+      if(border){ ctx.strokeStyle = border; ctx.lineWidth = 3; rrect(ctx, x, y, bw, bh, 26); ctx.stroke(); }
+      ctx.fillStyle = txtc; ctx.font = `bold 24px ${POSTER_FONT}`; ctx.fillText(label, x + 34, y + 48);
+      ctx.font = `italic bold 78px ${POSTER_FONT}`; ctx.fillText(fmtHora(val) || '—', x + 34, y + 130);
     };
-    box(M, 'HORA DO JOGO', pl.hora, NAVY, GOLD);
-    box(M+bw+8, 'CONCENTRAÇÃO', pl.conc, GOLD, NAVY);
-    y += 31;
+    box(M, 'HORA DO JOGO', pl.hora, '#0b2a3d', GOLD, GOLD);
+    box(M + bw + 28, 'CONCENTRAÇÃO', pl.conc, GOLD, null, NAVY);
+    y += bh + 54;
   }
 
   /* texto */
-  restyle = ()=>{ doc.setTextColor(...TEXT); doc.setFont('helvetica','normal'); doc.setFontSize(11.5); };
-  restyle();
-  pjBodyLines(pjCorpo(pl)).forEach(ln=>{
-    if(ln.t==='gap'){ y += 2.4; return; }
-    if(ln.t==='h'){
-      need(14); y += 2;
-      doc.setFillColor(...GOLDD); doc.rect(M, y-1.5, 3, 1.4, 'F'); doc.triangle(M+3, y-2.7, M+3, y+0.1, M+5.6, y-1, 'F');
-      doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.text(ln.text, M+9, y);
-      y += 7; restyle(); return;
-    }
-    if(ln.t==='w'){
-      const lines = doc.splitTextToSize(ln.text, W-2*M-10);
-      const hh = lines.length*6 + 6;
-      need(hh+4);
-      doc.setFillColor(255,248,214); doc.roundedRect(M-2, y-5, W-2*M+4, hh, 2, 2, 'F');
-      doc.setFillColor(...GOLD); doc.rect(M-2, y-5, 2, hh, 'F');
-      doc.setTextColor(...NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(11.5);
-      lines.forEach((l,i)=> doc.text(l, M+4, y + i*6));
-      y += hh + 1; restyle(); return;
-    }
-    const indent = ln.t==='b' ? 6 : 0;
-    const lines = doc.splitTextToSize(ln.text, W-2*M-indent);
-    lines.forEach((l,i)=>{
-      need(6.4);
-      if(ln.t==='b' && i===0){ doc.setFillColor(...GOLDD); doc.rect(M+0.5, y-2.6, 2, 2, 'F'); }
-      doc.text(l, M+indent, y); y += 5.7;
+  const lines = pjBodyLines(pjCorpo(pl));
+  const bottom = 1790, avail = bottom - y;
+  let chosen = null, overflow = false;
+  const layout = (size)=>{
+    const lh = size * 1.36, rows = []; let hh = 0;
+    lines.forEach(ln=>{
+      if(ln.t === 'gap'){ rows.push({t:'gap', h: lh*0.45}); hh += lh*0.45; return; }
+      if(ln.t === 'h'){ ctx.font = `bold ${size*1.12}px ${POSTER_FONT}`; const w = wrapAll(ctx, ln.text, W - 2*M - size*1.6); rows.push({t:'h', ls:w, h:w.length*lh*1.1 + lh*0.2}); hh += w.length*lh*1.1 + lh*0.2; return; }
+      if(ln.t === 'w'){ ctx.font = `bold ${size}px ${POSTER_FONT}`; const w = wrapAll(ctx, ln.text, W - 2*M - 50); const bhh = w.length*lh + lh*0.7; rows.push({t:'w', ls:w, h:bhh + lh*0.3}); hh += bhh + lh*0.3; return; }
+      const ind = ln.t === 'b' ? size*1.15 : 0;
+      ctx.font = `${size}px ${POSTER_FONT}`; const w = wrapAll(ctx, ln.text, W - 2*M - ind);
+      rows.push({t:ln.t, ls:w, ind, h:w.length*lh}); hh += w.length*lh;
     });
-    y += 0.6;
-  });
-  const total = doc.getNumberOfPages();
-  for(let i=1;i<=total;i++){ doc.setPage(i); footer(i,total); }
-  return doc;
+    return {rows, lh, hh, size};
+  };
+  for(let size = 38; size >= 24; size -= 2){
+    const L = layout(size);
+    if(L.hh <= avail || size === 24){ chosen = L; overflow = L.hh > avail; break; }
+  }
+  if(chosen){
+    const {rows, lh, size} = chosen; let yy = y;
+    rows.forEach(r=>{
+      if(r.t === 'gap'){ yy += r.h; return; }
+      if(r.t === 'h'){
+        iconArrow(ctx, M, yy + lh*0.62, size*1.0);
+        ctx.fillStyle = GOLD; ctx.font = `bold ${size*1.12}px ${POSTER_FONT}`;
+        r.ls.forEach((l,i)=> ctx.fillText(l, M + size*1.6, yy + size*1.05 + i*lh*1.1)); yy += r.h; return;
+      }
+      if(r.t === 'w'){
+        ctx.fillStyle = 'rgba(255,212,0,0.14)'; rrect(ctx, M-14, yy, W - 2*M + 28, r.h - lh*0.3, 16); ctx.fill();
+        ctx.fillStyle = GOLD; ctx.fillRect(M-14, yy, 8, r.h - lh*0.3);
+        ctx.fillStyle = WHITE; ctx.font = `bold ${size}px ${POSTER_FONT}`;
+        r.ls.forEach((l,i)=> ctx.fillText(l, M + 18, yy + lh*0.35 + size + i*lh)); yy += r.h; return;
+      }
+      if(r.t === 'b'){ ctx.fillStyle = GOLD; ctx.fillRect(M, yy + size*0.55, size*0.36, size*0.36); }
+      ctx.fillStyle = 'rgba(244,251,255,0.95)'; ctx.font = `${size}px ${POSTER_FONT}`;
+      r.ls.forEach((l,i)=> ctx.fillText(l, M + (r.ind||0), yy + size*1.0 + i*lh)); yy += r.h;
+    });
+  }
+  posterFooter(ctx, W, 1866);
+  return {overflow};
 }
-
+async function pjPosterCanvas(pl){
+  const canvas = document.createElement('canvas'); canvas.width = PJ_W; canvas.height = PJ_H;
+  drawPJPoster(canvas, pl, await loadCrest());
+  return canvas;
+}
+function pjFileName(pl){
+  const esc = String(currentUser.escalao||'UDB').replace(/[^A-Za-z0-9]+/g,'');
+  return `Plano_de_Jogo_${esc}_${(pl.date||'').replace(/-/g,'')}.png`;
+}
 async function runPJShare(kind, pl){
-  const fileName = pjFileName(pl);
-  if(kind==='texto'){
-    closeSheet();
-    const txt = pjText(pl);
-    if(navigator.share){ try{ await navigator.share({text: txt}); return; }catch(e){ if(e && e.name==='AbortError') return; } }
-    window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
-    return;
-  }
-  const doc = buildPJPDF(pl);
-  if(kind==='whats'){ closeSheet(); shareOrEmailPDF(doc, fileName); }
-  else if(kind==='down'){ closeSheet(); fallbackDownloadBlob(doc.output('blob'), fileName); }
-  else{
-    openEmailPromptSheet('Enviar plano de jogo por email', async (email)=>{
-      showToast('A gerar PDF e a enviar...');
-      await shareOrEmailPDF(doc, fileName, {
-        toEmail: email,
-        emailSubject: `${currentUser.escalao ? currentUser.escalao + ' — ' : ''}Plano de jogo: ${pl.home||''} vs ${pl.away||''} (${dm(pl.date)})`,
-        emailBody: pjText(pl) + '\n\n(Em anexo o plano de jogo em PDF.)'
-      });
-    }, currentUser.email);
-  }
+  if(kind === 'texto') return shareTextOnly(pjText(pl));
+  const canvas = await pjPosterCanvas(pl);
+  const mp = pjMapsLink(pl);
+  sendPosterCanvas(kind, canvas, pjFileName(pl), {
+    emailTitle: 'Enviar plano de jogo por email',
+    subject: `${currentUser.escalao ? currentUser.escalao + ' — ' : ''}Plano de jogo: ${pl.home||''} vs ${pl.away||''} (${dm(pl.date)})`,
+    bodyText: pjText(pl) + '\n\n(Em anexo o cartaz do plano de jogo.)',
+    shareText: mp ? `📍 ${pl.local || 'Local do jogo'}\n${mp}` : undefined
+  });
 }
 function openPJShareSheet(pl){
   openSheetRaw(`
     <h2>Enviar plano de jogo</h2>
     <p style="color:var(--muted);font-size:13.5px;margin-top:-8px;">${escapeHtml(pl.home||'')} vs ${escapeHtml(pl.away||'')} · ${dm(pl.date)}</p>
     <div class="stack" style="margin-top:8px;">
-      <button class="btn btn-primary" id="pjsMail">Email (PDF)</button>
-      <button class="btn btn-secondary" id="pjsWhats">WhatsApp / outra app (PDF)</button>
+      <button class="btn btn-primary" id="pjsWhats">WhatsApp / outra app (cartaz)</button>
       <button class="btn btn-secondary" id="pjsTexto">WhatsApp: enviar como texto</button>
-      <button class="btn btn-secondary" id="pjsDown">Descarregar PDF</button>
+      <button class="btn btn-secondary" id="pjsMail">Email (cartaz)</button>
+      <button class="btn btn-secondary" id="pjsDown">Descarregar imagem</button>
       <button class="btn btn-ghost" id="pjsClose">Fechar</button>
     </div>`);
   document.getElementById('pjsClose').onclick = closeSheet;
@@ -1889,6 +1901,7 @@ function openPJEditor(id){
       ${cur ? `<div class="field-label">${isTaca ? 'Fase / eliminatória' : 'Jornada (número)'}</div>
         <input type="${isTaca?'text':'number'}" id="pjJornada" ${isTaca?'':'min="1"'} placeholder="${isTaca?'Ex.: Oitavos de final':'Ex.: 5'}" value="${escapeHtml(pl.jornada||'')}">`
       : `<input type="hidden" id="pjJornada" value="${escapeHtml(pl.jornada||'')}">`}`;
+    if(typeof pjSchedule === 'function') pjSchedule();
     document.getElementById('pjComp').onchange = (e)=>{
       read(); pl.compId = e.target.value;
       const c = getCompeticoes().find(x=>x.id===pl.compId);
@@ -1946,18 +1959,33 @@ function openPJEditor(id){
     <textarea id="pjBody" class="com-text" style="min-height:300px;">${escapeHtml(pl.body)}</textarea>
     <div class="card-sub" style="margin-top:4px;">{dia} é trocado pelo dia da semana do jogo. Podes mudar o texto à vontade.</div>
     <button type="button" class="ghost-btn" id="pjSaveModel" style="margin-top:8px;">Guardar este texto como padrão</button>
+    <div class="field-label">Pré-visualização do cartaz</div>
+    <canvas id="pjCanvas" width="${PJ_W}" height="${PJ_H}" style="width:100%;height:auto;border-radius:14px;border:1px solid rgba(255,255,255,0.1);"></canvas>
+    <div class="card-sub" id="pjWarn" style="color:var(--danger);display:none;margin-top:6px;">O texto é muito grande e não cabe todo no cartaz. Encurta-o.</div>
     <div class="stack" style="margin-top:14px;">
       <button class="btn btn-primary" id="pjSave">Guardar</button>
-      <button class="btn btn-secondary" id="pjMail">Email (PDF)</button>
-      <button class="btn btn-secondary" id="pjWhats">WhatsApp / outra app (PDF)</button>
+      <button class="btn btn-secondary" id="pjWhats">WhatsApp / outra app (cartaz)</button>
       <button class="btn btn-secondary" id="pjTexto">WhatsApp: enviar como texto</button>
-      <button class="btn btn-secondary" id="pjDown">Descarregar PDF</button>
+      <button class="btn btn-secondary" id="pjMail">Email (cartaz)</button>
+      <button class="btn btn-secondary" id="pjDown">Descarregar imagem</button>
       <button class="btn btn-ghost" id="pjClose">Fechar</button>
     </div>`);
+  let pjT = null;
+  const pjRedraw = async ()=>{
+    const cv = document.getElementById('pjCanvas'); if(!cv) return;
+    read();
+    const crest = await loadCrest();
+    if(document.getElementById('pjCanvas') !== cv) return;
+    const r = drawPJPoster(cv, pl, crest);
+    document.getElementById('pjWarn').style.display = r.overflow ? '' : 'none';
+  };
+  const pjSchedule = ()=>{ clearTimeout(pjT); pjT = setTimeout(pjRedraw, 250); };
+  sheetContent.oninput = sheetContent.onchange = pjSchedule;
   paintComp();
+  pjRedraw();
   const dow = ()=>{ const d = val('pjDate'); document.getElementById('pjDow').textContent = d ? pjDiaSemana(d) + ', ' + formatDatePT(d) : ''; };
   dow(); document.getElementById('pjDate').onchange = dow;
-  document.getElementById('pjSwap').onclick = ()=>{ const a = document.getElementById('pjHome'), b = document.getElementById('pjAway'); const t = a.value; a.value = b.value; b.value = t; };
+  document.getElementById('pjSwap').onclick = ()=>{ const a = document.getElementById('pjHome'), b = document.getElementById('pjAway'); const t = a.value; a.value = b.value; b.value = t; pjSchedule(); };
   document.getElementById('pjOpenMaps').onclick = ()=>{
     const q = val('pjLocal').trim();
     window.open(q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : 'https://www.google.com/maps', '_blank');
@@ -3538,10 +3566,11 @@ function convEmailText(c){
   return lines.join('\n');
 }
 /* devolve true se a partilha foi feita (ou o ficheiro descarregado) e false se a pessoa cancelou */
-function shareImageFile(blob, fileName){
+function shareImageFile(blob, fileName, text){
   const file = (typeof File !== 'undefined') ? new File([blob], fileName, {type:'image/png'}) : null;
   if(file && navigator.canShare && navigator.canShare({files:[file]})){
-    return navigator.share({files:[file], title:fileName}).then(()=>true).catch((e)=>{
+    const data = {files:[file], title:fileName}; if(text) data.text = text;
+    return navigator.share(data).then(()=>true).catch((e)=>{
       if(e && e.name === 'AbortError') return false;
       fallbackDownloadBlob(blob, fileName); return true;
     });
