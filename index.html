@@ -2433,8 +2433,10 @@ function wireWeekCard(wrap){
 let relView = 'menu';
 function renderRelatorios(wrap){
   if(relView === 'presencas-semana') return renderRelPresencasSemana(wrap);
+  if(relView === 'presencas-total') return renderRelPresencasTotal(wrap);
   const items = [
-    {id:'presencas-semana', icon:'📅', label:'Presenças por semana', sub:'Quem participou nos treinos de cada semana'}
+    {id:'presencas-semana', icon:'📅', label:'Presenças por semana', sub:'Quem participou nos treinos de cada semana'},
+    {id:'presencas-total', icon:'🏃', label:'Presenças de todos os treinos', sub:'Participou, faltou e percentagem por atleta'}
   ];
   wrap.innerHTML = `<nav class="big-menu" id="relMenu">${items.map(m=>`
     <button type="button" class="menu-btn" data-v="${m.id}">
@@ -2443,6 +2445,34 @@ function renderRelatorios(wrap){
       <span class="mc">›</span>
     </button>`).join('')}</nav>`;
   wrap.querySelectorAll('#relMenu .menu-btn').forEach(b=> b.onclick = ()=>{ relView = b.dataset.v; render(); toTop(); });
+}
+let relTotSeason = null;
+function renderRelPresencasTotal(wrap){
+  const seasons = Array.from(new Set(userData.trainings.map(t=>seasonOf(t.date)).concat([getEpoca()]).filter(Boolean))).sort().reverse();
+  if(!relTotSeason || (relTotSeason!=='todas' && !seasons.includes(relTotSeason))) relTotSeason = getEpoca();
+  const trs = userData.trainings.filter(t=> relTotSeason==='todas' || seasonOf(t.date)===relTotSeason);
+  const rows = sortedPlayers().map(p=>{
+    let pres = 0, falt = 0;
+    trs.forEach(t=>{ if(t.attendance && p.id in t.attendance){ if(t.attendance[p.id]) pres++; else falt++; } });
+    const tot = pres + falt;
+    return {p, pres, falt, pct: tot ? Math.round(100*pres/tot) : null};
+  });
+  const cor = v => v===null ? 'var(--muted)' : v>=75 ? '#3ddc84' : v>=50 ? 'var(--gold)' : '#ff6b6b';
+  wrap.innerHTML = `
+    <button type="button" class="ghost-btn" id="relBack" style="margin-bottom:14px;">← Relatórios</button>
+    <div class="card">
+      <div class="card-row"><div class="card-body"><div class="card-title">🏃 Presenças de todos os treinos</div>
+        <div class="card-sub">${trs.length} treino${trs.length===1?'':'s'} ${relTotSeason==='todas'?'em todas as épocas':'na época '+escapeHtml(relTotSeason)}</div></div>
+        <select id="relTotSel" style="width:auto;padding:8px 10px;font-size:13.5px;">${seasons.map(x=>`<option value="${x}" ${x===relTotSeason?'selected':''}>${x}</option>`).join('')}<option value="todas" ${relTotSeason==='todas'?'selected':''}>Todas</option></select>
+      </div>
+    </div>
+    ${trs.length && rows.length ? `<div class="card" style="margin-top:12px;overflow-x:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:13.5px;">
+        <tr><th style="text-align:left;padding:6px 4px;">Atleta</th><th style="padding:6px 4px;">✅ Veio</th><th style="padding:6px 4px;">❌ Faltou</th><th style="padding:6px 4px;">%</th></tr>
+        ${rows.map(r=>`<tr style="border-top:1px solid rgba(255,255,255,0.06);"><td style="padding:7px 4px;">${escapeHtml(r.p.name)}</td><td style="text-align:center;">${r.pres}</td><td style="text-align:center;">${r.falt}</td><td style="text-align:center;font-weight:800;color:${cor(r.pct)};">${r.pct===null?'–':r.pct+'%'}</td></tr>`).join('')}
+      </table></div>` : '<div class="empty-state"><div class="big">📋</div><p>Ainda não há treinos registados nesta época.</p></div>'}`;
+  document.getElementById('relBack').onclick = ()=>{ relView = 'menu'; render(); };
+  document.getElementById('relTotSel').onchange = e=>{ relTotSeason = e.target.value; render(); };
 }
 function renderRelPresencasSemana(wrap){
   const sum = weeklySummary(weekAnchor || todayISO());
