@@ -1743,9 +1743,20 @@ function drawPJPoster(canvas, pl, crest){
   /* jogo */
   ctx.fillStyle = 'rgba(92,192,224,0.11)'; rrect(ctx, M-20, y, W - 2*M + 40, 190, 26); ctx.fill();
   const cy = y + 112, half = 400;
+  const isUdb = (t)=> /beiriz|\budb\b/i.test(String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,''));
+  const cH = 112, cW = (crest && crest.width) ? cH * crest.width / crest.height : 0;
+  const boxMid = y + 95;
   ctx.fillStyle = WHITE;
-  fitFont(ctx, pl.home||'', 'bold', half, 60, 28); ctx.textAlign = 'right'; ctx.fillText(ellipsize(ctx, pl.home||'', half), W/2 - 62, cy);
-  fitFont(ctx, pl.away||'', 'bold', half, 60, 28); ctx.textAlign = 'left'; ctx.fillText(ellipsize(ctx, pl.away||'', half), W/2 + 62, cy);
+  const hU = cW && isUdb(pl.home), aU = cW && isUdb(pl.away);
+  const hMax = hU ? half - cW - 24 : half, aMax = aU ? half - cW - 24 : half;
+  fitFont(ctx, pl.home||'', 'bold', hMax, 60, 28);
+  const hTxt = ellipsize(ctx, pl.home||'', hMax), hW = ctx.measureText(hTxt).width;
+  ctx.textAlign = 'right'; ctx.fillText(hTxt, W/2 - 62, cy);
+  if(hU) ctx.drawImage(crest, W/2 - 62 - hW - 22 - cW, boxMid - cH/2, cW, cH);
+  fitFont(ctx, pl.away||'', 'bold', aMax, 60, 28);
+  const aTxt = ellipsize(ctx, pl.away||'', aMax), aW = ctx.measureText(aTxt).width;
+  ctx.textAlign = 'left'; ctx.fillText(aTxt, W/2 + 62, cy);
+  if(aU) ctx.drawImage(crest, W/2 + 62 + aW + 22, boxMid - cH/2, cW, cH);
   ctx.fillStyle = GOLD; ctx.beginPath(); ctx.arc(W/2, cy - 18, 44, 0, Math.PI*2); ctx.fill();
   ctx.fillStyle = NAVY; ctx.font = `bold 34px ${POSTER_FONT}`; ctx.textAlign = 'center'; ctx.fillText('VS', W/2, cy - 6);
   ctx.textAlign = 'left';
