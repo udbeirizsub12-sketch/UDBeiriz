@@ -3401,7 +3401,62 @@ function convSorted(){
 function renderConvocados(wrap){
   const c = getConv();
   if(convEditId && !c) convEditId = null;        // foi eliminada por outro diretor
-  if(c) renderConvEditor(wrap, c); else renderConvList(wrap);
+  if(c){ renderConvEditor(wrap, c); return; }
+  if(convView==='rel') renderConvRelatorio(wrap); else renderConvList(wrap);
+  wrap.insertAdjacentHTML('afterbegin', convSwitchHtml());
+  wrap.querySelectorAll('#convSwitch button').forEach(b=> b.onclick = ()=>{ convView = b.dataset.v; render(); });
+}
+
+/* ---------- Relatórios: capitães, sub-capitães e não convocados ---------- */
+let convView = 'lista', convRelSeason = null;
+function convSwitchHtml(){
+  return `<div class="seg-switch" id="convSwitch" style="margin-bottom:12px;">
+    <button type="button" data-v="lista" class="${convView==='lista'?'on':''}">📣 Convocatórias</button>
+    <button type="button" data-v="rel" class="${convView==='rel'?'on':''}">📊 Relatórios</button>
+  </div>`;
+}
+function convRelStats(season){
+  const convs = convSorted().filter(c=> c.date && seasonOf(c.date)===season).reverse();   // do mais antigo para o mais recente
+  const per = {};
+  userData.players.forEach(p=>{ per[p.id] = {p, cap:0, vice:0, called:0, missed:[]}; });
+  convs.forEach(c=>{
+    userData.players.forEach(p=>{
+      const r = per[p.id], isCap = c.captain===p.id, isVice = c.vice===p.id;
+      if(isCap) r.cap++;
+      if(isVice) r.vice++;
+      if(isCap || isVice || (c.called && c.called[p.id])) r.called++;
+      else r.missed.push(c);
+    });
+  });
+  return {convs, rows:Object.values(per).sort((a,b)=> String(a.p.name).localeCompare(String(b.p.name),'pt'))};
+}
+function renderConvRelatorio(wrap){
+  const seasons = Array.from(new Set(convSorted().filter(c=>c.date).map(c=>seasonOf(c.date)).concat([getEpoca()]))).sort().reverse();
+  if(!convRelSeason || !seasons.includes(convRelSeason)) convRelSeason = seasons.includes(getEpoca()) ? getEpoca() : seasons[0];
+  const st = convRelStats(convRelSeason);
+  const lbl = p => `${p.number!=null && String(p.number).trim()!=='' ? p.number + ' · ' : ''}${p.name}`;
+  const jogoTxt = c => `${c.date ? formatDatePT(c.date) : ''}${c.opponent ? ' — vs ' + c.opponent : ''}`;
+  const rows = st.rows.map(r=>`
+    <div class="card" style="margin-top:10px;">
+      <div class="card-title">${escapeHtml(lbl(r.p))}</div>
+      <div class="card-meta" style="margin-top:6px;">
+        <span class="tag count-tag">🎖️ Capitão ${r.cap}×</span>
+        <span class="tag count-tag">🥈 Sub-capitão ${r.vice}×</span>
+        <span class="tag paid">✅ Convocado ${r.called}×</span>
+        <span class="tag unpaid">❌ Não convocado ${r.missed.length}×</span>
+      </div>
+      ${r.missed.length ? `<details style="margin-top:8px;"><summary style="cursor:pointer;color:var(--muted);font-size:13px;font-weight:600;">Jogos em que não foi convocado</summary>
+        <div style="margin-top:6px;font-size:13.5px;line-height:1.6;">${r.missed.map(c=>`• ${escapeHtml(jogoTxt(c))}`).join('<br>')}</div></details>` : ''}
+    </div>`).join('');
+  wrap.innerHTML = `
+    <div class="card">
+      <div class="card-row"><div class="card-body"><div class="card-title">📊 Relatório de convocatórias</div>
+        <div class="card-sub">Época ${escapeHtml(convRelSeason)} · ${st.convs.length} convocatória${st.convs.length===1?'':'s'} com data</div></div>
+        <select id="convRelSel" style="width:auto;padding:8px 10px;font-size:13.5px;">${seasons.map(s=>`<option value="${s}" ${s===convRelSeason?'selected':''}>${s}</option>`).join('')}</select>
+      </div>
+    </div>
+    ${st.convs.length && userData.players.length ? rows : '<div class="empty-state"><div class="big">📊</div><p>Ainda não há convocatórias com data nesta época.</p></div>'}`;
+  document.getElementById('convRelSel').onchange = e=>{ convRelSeason = e.target.value; render(); };
 }
 
 function renderConvList(wrap){
