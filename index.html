@@ -166,6 +166,10 @@ main{flex:1;padding:0 20px 130px 20px;max-width:560px;width:100%;margin:0 auto;}
 .attend-toggle button.on.absent{background:var(--danger);color:#2b0409;}
 .attend-toggle button.on.yes{background:var(--ok);color:#052717;}
 .attend-toggle button.on.no{background:var(--bg-2);color:var(--muted);}
+.game-title{display:flex;align-items:center;flex-wrap:wrap;gap:6px;}
+.gt-us{display:inline-flex;align-items:center;gap:6px;font-weight:800;}
+.gt-us img{width:26px;height:26px;object-fit:contain;}
+.gt-vs{color:var(--muted);font-weight:600;font-size:13px;}
 .seg-switch{display:flex;gap:6px;background:var(--bg-0);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:4px;margin:0 0 14px 0;}
 .seg-switch button{flex:1;border:0;background:transparent;color:var(--muted);font-family:inherit;font-weight:700;font-size:14px;padding:11px 8px;border-radius:11px;cursor:pointer;}
 .seg-switch button.on{background:var(--gold);color:#1b1500;}
@@ -1518,6 +1522,12 @@ function goalsCardHtml(){
     </div>`;
 }
 
+function gameTitleHtml(g){
+  const c = document.querySelector('#screenApp header .crest');
+  const us = `<span class="gt-us">${c ? `<img src="${c.src}" alt="">` : ''}UDB</span>`;
+  const them = `<span class="gt-opp">${escapeHtml(g.opponent||'—')}</span>`;
+  return g.home ? `${us}<span class="gt-vs">vs</span>${them}` : `${them}<span class="gt-vs">vs</span>${us}`;
+}
 let jogosView = 'lista';
 function jogosSwitchHtml(){
   return `<div class="seg-switch" id="jogosSwitch">
@@ -1548,7 +1558,7 @@ function renderJogos(subhead, wrap, fab){
       <div class="card">
         <div class="card-row">
           <div class="card-body">
-            <div class="card-title">vs ${escapeHtml(g.opponent||'—')}</div>
+            <div class="card-title game-title">${gameTitleHtml(g)}</div>
             <div class="card-sub">${formatDatePT(g.date)} · ${scoreTxt}</div>
             <div class="card-meta">
               <span class="tag ${g.home?'home':'away'}">${g.home?'Casa':'Fora'}</span>
