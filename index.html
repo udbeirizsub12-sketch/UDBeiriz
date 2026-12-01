@@ -2434,9 +2434,11 @@ let relView = 'menu';
 function renderRelatorios(wrap){
   if(relView === 'presencas-semana') return renderRelPresencasSemana(wrap);
   if(relView === 'presencas-total') return renderRelPresencasTotal(wrap);
+  if(relView === 'jogos') return renderRelJogos(wrap);
   const items = [
     {id:'presencas-semana', icon:'📅', label:'Presenças por semana', sub:'Quem participou nos treinos de cada semana'},
-    {id:'presencas-total', icon:'🏃', label:'Presenças de todos os treinos', sub:'Participou, faltou e percentagem por atleta'}
+    {id:'presencas-total', icon:'🏃', label:'Presenças de todos os treinos', sub:'Participou, faltou e percentagem por atleta'},
+    {id:'jogos', icon:'⚽', label:'Jogos por atleta', sub:'Convocado, titular, capitão e sub-capitão'}
   ];
   wrap.innerHTML = `<nav class="big-menu" id="relMenu">${items.map(m=>`
     <button type="button" class="menu-btn" data-v="${m.id}">
@@ -2445,6 +2447,30 @@ function renderRelatorios(wrap){
       <span class="mc">›</span>
     </button>`).join('')}</nav>`;
   wrap.querySelectorAll('#relMenu .menu-btn').forEach(b=> b.onclick = ()=>{ relView = b.dataset.v; render(); toTop(); });
+}
+let relJogosSeason = null;
+function renderRelJogos(wrap){
+  const seasons = Array.from(new Set(userData.games.map(g=>seasonOf(g.date)).concat(convSorted().filter(c=>c.date).map(c=>seasonOf(c.date)), [getEpoca()]).filter(Boolean))).sort().reverse();
+  if(!relJogosSeason || !seasons.includes(relJogosSeason)) relJogosSeason = getEpoca();
+  const rows = sortedPlayers().map(p=>({p, st:playerStats(p.id, relJogosSeason)}));
+  const njogos = userData.games.filter(g=>seasonOf(g.date)===relJogosSeason).length;
+  wrap.innerHTML = `
+    <button type="button" class="ghost-btn" id="relBack" style="margin-bottom:14px;">← Relatórios</button>
+    <div class="card">
+      <div class="card-row"><div class="card-body"><div class="card-title">⚽ Jogos por atleta</div>
+        <div class="card-sub">Época ${escapeHtml(relJogosSeason)} · ${njogos} jogo${njogos===1?'':'s'}</div></div>
+        <select id="relJogosSel" style="width:auto;padding:8px 10px;font-size:13.5px;">${seasons.map(x=>`<option value="${x}" ${x===relJogosSeason?'selected':''}>${x}</option>`).join('')}</select>
+      </div>
+    </div>
+    ${rows.length ? `<div class="card" style="margin-top:12px;overflow-x:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:13.5px;">
+        <tr><th style="text-align:left;padding:6px 4px;">Atleta</th><th style="padding:6px 4px;" title="Convocado">📣</th><th style="padding:6px 4px;" title="Titular">⭐</th><th style="padding:6px 4px;" title="Capitão">🎖️</th><th style="padding:6px 4px;" title="Sub-capitão">🥈</th></tr>
+        ${rows.map(r=>`<tr style="border-top:1px solid rgba(255,255,255,0.06);"><td style="padding:7px 4px;">${escapeHtml(r.p.name)}</td><td style="text-align:center;">${r.st.called}</td><td style="text-align:center;">${r.st.titular}</td><td style="text-align:center;">${r.st.cap}</td><td style="text-align:center;">${r.st.vice}</td></tr>`).join('')}
+      </table>
+      <div class="card-sub" style="margin-top:10px;">📣 convocado · ⭐ titular · 🎖️ capitão · 🥈 sub-capitão</div>
+    </div>` : '<div class="empty-state"><div class="big">⚽</div><p>Ainda não há atletas.</p></div>'}`;
+  document.getElementById('relBack').onclick = ()=>{ relView = 'menu'; render(); };
+  document.getElementById('relJogosSel').onchange = e=>{ relJogosSeason = e.target.value; render(); };
 }
 let relTotSeason = null;
 function renderRelPresencasTotal(wrap){
