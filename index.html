@@ -840,10 +840,11 @@ document.getElementById('btnRecoverSend').onclick = async ()=>{
    =================================================================== */
 const MENU = [
   {id:'plantel', icon:'👕', label:'Plantel', sub:'Jogadores e camisolas'},
-  {id:'presencas', icon:'✅', label:'Presenças', sub:'Treinos e resumo da semana'},
+  {id:'presencas', icon:'✅', label:'Presenças', sub:'Treinos e presenças'},
   {id:'jogos', icon:'⚽', label:'Jogos', sub:'Golos, resultados e relatórios'},
   {id:'mensalidades', icon:'💶', label:'Mensalidades', sub:'Pagamentos dos atletas'},
   {id:'convocados', icon:'📣', label:'Convocados', sub:'Cartaz do jogo'},
+  {id:'relatorios', icon:'📊', label:'Relatórios', sub:'Presenças por semana e mais'},
   {id:'comunicacao', icon:'📢', label:'Comunicação', sub:'Comunicados e planos'},
   {id:'definicoes', icon:'⚙️', label:'Definições', sub:'Conta, acessos e avisos', hidden:true}
 ];
@@ -866,7 +867,7 @@ function renderInicio(wrap){
 }
 
 function toTop(){ if(document.scrollingElement) document.scrollingElement.scrollTop = 0; }
-function goTo(name){ currentTab = name; if(name==='jogos') jogosView = 'lista'; if(name==='comunicacao') comView = 'menu'; render(); toTop(); }
+function goTo(name){ currentTab = name; if(name==='jogos') jogosView = 'lista'; if(name==='comunicacao') comView = 'menu'; if(name==='relatorios') relView = 'menu'; render(); toTop(); }
 function goHome(){ currentTab = 'inicio'; render(); toTop(); }
 
 /* barra com o botão grande "← Menu", visível dentro de cada secção */
@@ -892,6 +893,7 @@ function render(){
   else if(currentTab==='jogos') renderJogos(subhead, wrap, fab);
   else if(currentTab==='mensalidades') renderMensalidades(subhead, wrap, fab);
   else if(currentTab==='convocados'){ fab.style.display='none'; renderConvocados(wrap); }
+  else if(currentTab==='relatorios'){ fab.style.display='none'; renderRelatorios(wrap); }
   else if(currentTab==='comunicacao'){ fab.style.display='none'; renderComunicacao(wrap); }
   else if(currentTab==='definicoes'){ fab.style.display='none'; renderDefinicoes(wrap); }
 }
@@ -2320,7 +2322,7 @@ function renderPresencas(subhead, wrap, fab){
   if(trainings.length===0){
     wrap.innerHTML = `<div class="empty-state"><div class="big">📋</div><p>Ainda não há sessões de treino registadas.<br>Toca no botão dourado para criar a primeira.${userData.players.length===0 ? '<br><br>Adiciona primeiro jogadores no Plantel.' : ''}</p></div>`;
   }else{
-    wrap.innerHTML = weekCardHtml() + `<div class="list">${trainings.map(t=>{
+    wrap.innerHTML = `<div class="list">${trainings.map(t=>{
       const presentCount = Object.values(t.attendance||{}).filter(Boolean).length;
       return `
       <div class="card">
@@ -2361,7 +2363,6 @@ function renderPresencas(subhead, wrap, fab){
     wrap.querySelectorAll('[data-action="send"]').forEach(el=>{
       el.onclick = ()=> openSendTrainingSheet(el.dataset.id, false);
     });
-    wireWeekCard(wrap);
   }
 
   fab.onclick = openNewTrainingSheet;
@@ -2410,7 +2411,7 @@ function weekCardHtml(){
   return `
     <div class="card week-card ${friday ? 'friday' : ''}" id="weekCard">
       ${friday ? '<span class="tag count-tag" style="align-self:flex-start;">Sexta-feira · resumo pronto</span>' : ''}
-      <div class="card-title">📅 Resumo da semana</div>
+      <div class="card-title">📅 Presenças por semana</div>
       <div class="week-nav">
         <button type="button" class="icon-btn" id="wkPrev" aria-label="Semana anterior">‹</button>
         <span id="wkLabel">${shortDM(sum.start)} – ${formatDatePT(sum.end)}</span>
@@ -2426,6 +2427,37 @@ function wireWeekCard(wrap){
   if(prev) prev.onclick = ()=> shift(-1);
   if(next) next.onclick = ()=> shift(1);
   if(open) open.onclick = ()=> openWeeklySheet(weekAnchor || todayISO());
+}
+
+/* ---------- Menu Relatórios ---------- */
+let relView = 'menu';
+function renderRelatorios(wrap){
+  if(relView === 'presencas-semana') return renderRelPresencasSemana(wrap);
+  const items = [
+    {id:'presencas-semana', icon:'📅', label:'Presenças por semana', sub:'Quem participou nos treinos de cada semana'}
+  ];
+  wrap.innerHTML = `<nav class="big-menu" id="relMenu">${items.map(m=>`
+    <button type="button" class="menu-btn" data-v="${m.id}">
+      <span class="mi">${m.icon}</span>
+      <span class="mt"><b>${m.label}</b><small>${m.sub}</small></span>
+      <span class="mc">›</span>
+    </button>`).join('')}</nav>`;
+  wrap.querySelectorAll('#relMenu .menu-btn').forEach(b=> b.onclick = ()=>{ relView = b.dataset.v; render(); toTop(); });
+}
+function renderRelPresencasSemana(wrap){
+  const sum = weeklySummary(weekAnchor || todayISO());
+  const table = sum.sessions.length ? `
+    <div class="card" style="margin-top:12px;overflow-x:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:13.5px;">
+        <tr><th style="text-align:left;padding:6px 4px;">Atleta</th>${sum.sessions.map(t=>`<th style="padding:6px 4px;">${escapeHtml(sessionLabel(t))}</th>`).join('')}</tr>
+        ${sum.rows.map(r=>`<tr style="border-top:1px solid rgba(255,255,255,0.06);"><td style="padding:6px 4px;">${escapeHtml(r.player.name)}</td>${r.marks.map(m=>`<td style="text-align:center;padding:6px 4px;">${m==='P'?'✅':m==='F'?'❌':'–'}</td>`).join('')}</tr>`).join('')}
+      </table>
+    </div>` : '';
+  wrap.innerHTML = `
+    <button type="button" class="ghost-btn" id="relBack" style="margin-bottom:14px;">← Relatórios</button>
+    ${userData.trainings.length ? weekCardHtml() + table : '<div class="empty-state"><div class="big">📋</div><p>Ainda não há treinos registados.</p></div>'}`;
+  document.getElementById('relBack').onclick = ()=>{ relView = 'menu'; render(); };
+  wireWeekCard(wrap);
 }
 
 function weeklyFileBase(sum){
