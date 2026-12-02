@@ -2938,14 +2938,48 @@ function gameTitleHtml(g){
 let jogosView = 'lista';
 function jogosSwitchHtml(){
   return `<div class="seg-switch" id="jogosSwitch">
-    <button type="button" data-v="lista" class="${jogosView==='lista'?'on':''}">⚽ Jogos</button>
+    <button type="button" data-v="lista" class="${jogosView==='lista'?'on':''}">⚽ Jogos da UDBeiriz</button>
+    <button type="button" data-v="calendario" class="${jogosView==='calendario'?'on':''}">📅 Calendário</button>
     <button type="button" data-v="golos" class="${jogosView==='golos'?'on':''}">🥅 Golos marcados</button>
   </div>`;
 }
 function wireJogosSwitch(){
   document.querySelectorAll('#jogosSwitch button').forEach(b=> b.onclick = ()=>{ jogosView = b.dataset.v; render(); });
 }
+/* Calendário da competição (por escalão e época). Cada jogo: {j:jornada, d:'AAAA-MM-DD', h:'HH:MM', c:casa, f:fora, r:'1-2' (opcional)} */
+const CALENDARIOS = { };
+function getCalendario(){
+  const key = String(currentUser && currentUser.escalao || '').toLowerCase().replace(/[^a-z0-9]/g,'');
+  return (userData.settings && userData.settings.calendario) || (CALENDARIOS[key] && CALENDARIOS[key][getEpoca()]) || [];
+}
+function calendarioHtml(){
+  const cal = getCalendario().slice().sort((a,b)=> (a.d||'').localeCompare(b.d||'') || (a.j||0)-(b.j||0));
+  if(!cal.length) return `<div class="empty-state"><div class="big">📅</div><p>O calendário da competição ainda não foi carregado.</p></div>`;
+  const hoje = todayISO(), isUdb = n => /beiriz|udb/i.test(String(n||''));
+  const grupos = {};
+  cal.forEach(x=>{ (grupos[x.j] = grupos[x.j] || []).push(x); });
+  return Object.keys(grupos).sort((a,b)=>a-b).map(j=>{
+    const jogos = grupos[j], data = jogos[0].d;
+    return `<div class="card" style="margin-top:12px;">
+      <div class="card-title">${escapeHtml(j)}ª jornada</div>
+      <div class="card-sub">${data ? formatDatePT(data) : ''}</div>
+      ${jogos.map(x=>{
+        const meu = isUdb(x.c) || isUdb(x.f);
+        const res = x.r ? `<b>${escapeHtml(x.r)}</b>` : (x.h ? escapeHtml(x.h) : '–');
+        return `<div class="ep-row" style="${meu?'background:rgba(255,212,0,0.08);border-radius:8px;padding:8px 6px;':''}">
+          <div class="ep-n"><span style="${isUdb(x.c)?'color:var(--gold);':''}">${escapeHtml(x.c)}</span> <span style="color:var(--muted);font-weight:500;">vs</span> <span style="${isUdb(x.f)?'color:var(--gold);':''}">${escapeHtml(x.f)}</span></div>
+          <div class="ep-k" style="${x.d && x.d<hoje && !x.r ? '' : ''}">${res}</div></div>`;
+      }).join('')}
+    </div>`;
+  }).join('');
+}
 function renderJogos(subhead, wrap, fab){
+  if(jogosView==='calendario'){
+    fab.style.display = 'none';
+    wrap.innerHTML = jogosSwitchHtml() + calendarioHtml();
+    wireJogosSwitch();
+    return;
+  }
   if(jogosView==='golos'){
     fab.style.display = 'none';
     wrap.innerHTML = jogosSwitchHtml() + goalsCardHtml();
