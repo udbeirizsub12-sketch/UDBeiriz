@@ -211,17 +211,11 @@ main{flex:1;padding:0 20px 130px 20px;max-width:560px;width:100%;margin:0 auto;}
 .seg-switch button{flex:1;border:0;background:transparent;color:var(--muted);font-family:inherit;font-weight:700;font-size:14px;padding:11px 8px;border-radius:11px;cursor:pointer;}
 .seg-switch button.on{background:var(--gold);color:#1b1500;}
 #jogosSwitch{display:grid;grid-template-columns:1fr 1fr;}
-@media(min-width:700px){#jogosSwitch{grid-template-columns:repeat(4,1fr);}}
+@media(min-width:700px){#jogosSwitch{grid-template-columns:repeat(3,1fr);}}
 input.alt-num{width:54px;min-width:54px;max-width:54px;flex:0 0 54px;text-align:center;font-weight:800;font-size:16px;padding:8px 4px;border-radius:10px;border:1px solid var(--gold);background:var(--bg-0);color:var(--gold);margin-right:8px;}
 .ghost-btn.alt-on{border-color:var(--gold);color:var(--gold);}
 #subhead{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;}
-.cls-table{width:100%;border-collapse:collapse;font-size:13.5px;}
-.cls-table th{font-size:11px;color:var(--muted);font-weight:700;padding:6px 3px;text-align:center;}
-.cls-table td{padding:9px 3px;text-align:center;border-top:1px solid rgba(255,255,255,0.06);}
-.cls-table td.eq,.cls-table th.eq{text-align:left;}
-.cls-table td.pos span{display:inline-flex;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,0.12);align-items:center;justify-content:center;font-weight:800;font-size:12px;}
-.cls-table tr.udb td{background:rgba(255,212,0,0.1);color:var(--gold);font-weight:800;}
-.cls-table td.pts{font-weight:800;}
+
 .goals-total{margin:10px 0 8px;font-size:14px;color:var(--muted);}
 .goals-total span{font-size:34px;font-weight:800;color:var(--gold);margin-right:6px;}
 .goal-line{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,0.06);font-size:15px;}
@@ -2971,7 +2965,6 @@ function jogosSwitchHtml(){
   return `<div class="seg-switch" id="jogosSwitch">
     <button type="button" data-v="lista" class="${jogosView==='lista'?'on':''}">⚽ Jogos da UDBeiriz</button>
     <button type="button" data-v="calendario" class="${jogosView==='calendario'?'on':''}">📅 Calendário</button>
-    <button type="button" data-v="classificacao" class="${jogosView==='classificacao'?'on':''}">🏆 Classificação</button>
     <button type="button" data-v="golos" class="${jogosView==='golos'?'on':''}">🥅 Golos marcados</button>
   </div>`;
 }
@@ -3007,63 +3000,7 @@ function calendarioHtml(){
     </div>`;
   }).join('');
 }
-/* ---------- Classificação ---------- */
-function getClassificacao(){ return (userData.settings && userData.settings.classificacao) || null; }
-function parseClassificacao(txt){
-  const t = String(txt||'').replace(/[\t\r]+/g,' ').replace(/\n+/g,' ').replace(/ +/g,' ');
-  const re = /(\d{1,2}) ([^\d][^\d]*?(?:\d[^\d ]*[^\d]*?)?) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)(?= |$)/g;
-  const rows = []; let m;
-  while((m = re.exec(t))){
-    const r = {pos:+m[1], eq:m[2].trim(), j:+m[3], v:+m[4], e:+m[5], d:+m[6], gm:+m[7], gs:+m[8], pts:+m[9]};
-    if(r.v + r.e + r.d === r.j) rows.push(r);
-  }
-  return rows.sort((a,b)=>a.pos-b.pos);
-}
-function classificacaoHtml(){
-  const c = getClassificacao();
-  const btn = `<button type="button" class="ghost-btn" id="clsEdit" style="margin-top:12px;">✏️ Atualizar classificação</button>`;
-  if(!c || !c.linhas || !c.linhas.length) return `<div class="empty-state"><div class="big">🏆</div><p>A classificação ainda não foi carregada.</p></div>` + btn;
-  const isU = n => /beiriz|udb/i.test(String(n||''));
-  return `<div class="card">
-    <div class="card-title">🏆 Classificação</div>
-    <div class="card-sub">Liga Póvoa Sub-13 · Fase única${c.jornada ? ' · após a ' + escapeHtml(c.jornada) + 'ª jornada' : ''}${c.data ? ' · atualizada em ' + formatDatePT(c.data) : ''}</div>
-    <div style="overflow-x:auto;margin-top:8px;"><table class="cls-table">
-      <tr><th>POS</th><th class="eq">EQUIPA</th><th>J</th><th>V</th><th>E</th><th>D</th><th>GM</th><th>GS</th><th>PTS</th></tr>
-      ${c.linhas.map(r=>`<tr class="${isU(r.eq)?'udb':''}"><td class="pos"><span>${r.pos}</span></td><td class="eq">${escapeHtml(r.eq)}</td><td>${r.j}</td><td>${r.v}</td><td>${r.e}</td><td>${r.d}</td><td>${r.gm}</td><td>${r.gs}</td><td class="pts">${r.pts}</td></tr>`).join('')}
-    </table></div>
-  </div>` + btn;
-}
-function openClassificacaoEditor(){
-  const c = getClassificacao();
-  openSheetRaw(`
-    <h2>Atualizar classificação</h2>
-    <div class="card-sub">No site da FPF, seleciona a tabela da classificação, copia e cola aqui. Cada equipa tem de ter: posição, nome, J, V, E, D, GM, GS e PTS.</div>
-    <div class="field-label">Jornada (número)</div>
-    <input type="number" id="clsJ" min="1" placeholder="Ex.: 5" value="${c && c.jornada ? escapeHtml(c.jornada) : ''}">
-    <div class="field-label">Tabela copiada</div>
-    <textarea id="clsTxt" rows="9" placeholder="1 C.S.B. Amorim 5 5 0 0 27 5 15&#10;2 Aguçadoura F.C. 5 5 0 0 22 6 15&#10;..."></textarea>
-    <div class="card-sub" id="clsInfo" style="margin-top:6px;"></div>
-    <div class="sheet-actions"><button class="btn-cancel" id="clsCancel">Cancelar</button><button class="btn-save" id="clsSave">Guardar</button></div>`);
-  const txt = document.getElementById('clsTxt');
-  txt.oninput = ()=>{ const n = parseClassificacao(txt.value).length; document.getElementById('clsInfo').textContent = n ? `${n} equipa${n===1?'':'s'} reconhecida${n===1?'':'s'}.` : ''; };
-  document.getElementById('clsCancel').onclick = closeSheet;
-  document.getElementById('clsSave').onclick = async ()=>{
-    const linhas = parseClassificacao(txt.value);
-    if(linhas.length < 2){ showToast('Não consegui ler a tabela. Confirma o texto colado.', true); return; }
-    if(!userData.settings) userData.settings = {};
-    userData.settings.classificacao = {jornada: document.getElementById('clsJ').value.trim(), data: todayISO(), linhas};
-    try{ await saveUserData(); showToast('Classificação guardada'); }catch(e){ showToast('Falha ao guardar', true); }
-    closeSheet(); render();
-  };
-}
 function renderJogos(subhead, wrap, fab){
-  if(jogosView==='classificacao'){
-    fab.style.display = 'none';
-    wrap.innerHTML = jogosSwitchHtml() + classificacaoHtml();
-    wireJogosSwitch();
-    const eb = document.getElementById('clsEdit'); if(eb) eb.onclick = openClassificacaoEditor;
-    return;
-  }
   if(jogosView==='calendario'){
     fab.style.display = 'none';
     wrap.innerHTML = jogosSwitchHtml() + calendarioHtml();
