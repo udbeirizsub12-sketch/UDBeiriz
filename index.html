@@ -4151,10 +4151,10 @@ function paintTransferPanel(novaEp, novoEsc){
   const comps = getCompeticoes().filter(c=>!c.season || c.season===oldEp);
   const pl = (p,on)=>`<div class="ep-row" style="flex-wrap:wrap;gap:6px;"><span class="ep-n" style="flex:1 1 100%;">${escapeHtml((p.number!=null&&String(p.number).trim()!==''?p.number+' · ':'')+p.name)}${on?'':' <span class="ep-k">(arquivado)</span>'}</span><label class="rn-opt rn-yes"><input type="radio" name="rn_${p.id}" data-tp="${p.id}" value="sim" ${on?'checked':''}><span>✅ Renovação</span></label><label class="rn-opt rn-no"><input type="radio" name="rn_${p.id}" value="nao" ${on?'':'checked'}><span>❌ Não renova</span></label></div>`;
   box.innerHTML = `
-    <div class="card-title">📅 Iniciar época ${escapeHtml(novaEp)}</div>
+    <div class="card-title">📅 Iniciar época ${escapeHtml(novaEp)} · ${escapeHtml(novoEsc)}</div>
     <div class="card-sub">Para cada atleta indica se renova ou não. Os que não renovam ficam guardados no arquivo e podes voltar a trazê-los.</div>
     <style>.rn-opt{flex:1 1 40%;display:flex;align-items:center;justify-content:center;border:1.5px solid rgba(255,255,255,.18);border-radius:10px;padding:8px 6px;font-size:13px;font-weight:600;cursor:pointer;}.rn-opt input{display:none;}.rn-opt:has(input:checked).rn-yes{background:#1f7a3d;border-color:#1f7a3d;color:#fff;}.rn-opt:has(input:checked).rn-no{background:#a33232;border-color:#a33232;color:#fff;}</style>
-    <div class="field-label">Atletas da época ${escapeHtml(oldEp)} — renovação</div>
+    <div class="field-label">Atletas de ${escapeHtml(escalaoAtual())} · ${escapeHtml(oldEp)} — renovação</div>
     <div class="card-sub">✅ Renovação: passa para o plantel da nova época. ❌ Não renova: não passa (fica no arquivo).</div>
     <div class="bulk-row"><button type="button" class="ghost-btn" id="tpAll">✅ Todos renovam</button><button type="button" class="ghost-btn" id="tpNone">❌ Nenhum renova</button></div>
     <div class="card-sub" id="tpCount" style="margin:6px 0;"></div>
@@ -4199,9 +4199,9 @@ function paintEpocaCard(){
     <div class="card-title">📅 Nova época</div>
     <div class="card-sub">Época atual: <b>${escapeHtml(ep)}</b>. Os jogadores e jogos anteriores ficam guardados.</div>
     <div class="field-label">Época</div>
-    <select id="epSeason">${epocasLista().map(e=>`<option value="${e}" ${e===ep?'selected':''}>${e}</option>`).join('')}</select>
+    <select id="epSeason"><option value="" selected disabled>Escolher época…</option>${epocasLista().map(e=>`<option value="${e}">${e}</option>`).join('')}</select>
     <div class="field-label">Escalão</div>
-    <select id="epEsc">${escOpts.map(e=>`<option value="${escapeHtml(e)}" ${e===escalaoAtual()?'selected':''}>${escapeHtml(e)}</option>`).join('')}</select>
+    <select id="epEsc"><option value="" selected disabled>Escolher escalão…</option>${escOpts.map(e=>`<option value="${escapeHtml(e)}">${escapeHtml(e)}</option>`).join('')}</select>
     <button class="btn btn-primary" id="epSave" style="margin-top:12px;">GUARDAR ÉPOCA</button>
     ${(()=>{ const pf = ((userData.settings||{}).epocaPastas||{})[ep]; return `<div class="card-sub" style="margin-top:12px;">📁 Pasta da época ${escapeHtml(ep)}: ${pf ? `<a href="${escapeHtml(pf.folderUrl)}" target="_blank" rel="noopener">abrir pasta</a> · <a href="${escapeHtml(pf.sheetUrl)}" target="_blank" rel="noopener">abrir Mensalidades</a> · GitHub: ${pf.github==='ok'?'✅':escapeHtml(pf.github||'—')}` : 'ainda não criada.'}</div><button class="ghost-btn" id="epPasta" style="margin-top:8px;">📁 ${pf?'Atualizar':'Criar'} pasta da época</button>`; })()}
 
@@ -4220,7 +4220,8 @@ function paintEpocaCard(){
 
   document.getElementById('epSave').onclick = ()=>{
     const novaEp = document.getElementById('epSeason').value, novoEsc = document.getElementById('epEsc').value;
-    if(novaEp === ep) saveEpoca(novaEp, novoEsc, null); else paintTransferPanel(novaEp, novoEsc);
+    if(!novaEp || !novoEsc){ showToast('Escolhe a época e o escalão', true); return; }
+    if(novaEp === ep && novoEsc === escalaoAtual()) saveEpoca(novaEp, novoEsc, null); else paintTransferPanel(novaEp, novoEsc);
   };
   document.getElementById('epPasta').onclick = async ()=>{
     const b = document.getElementById('epPasta'); b.disabled = true; b.textContent = 'A criar...';
