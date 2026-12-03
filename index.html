@@ -4196,7 +4196,7 @@ function paintEpocaCard(){
   const comps = getCompeticoes().filter(c=>!c.season || c.season===ep);
   const advs = adversariosNomes();
   box.innerHTML = `
-    <div class="card-title">📅 Nova época</div>
+    <div class="card-title">📅 Nova época <span style="font-size:11px;font-weight:600;opacity:.6;">· versão 03/12 renovações</span></div>
     <div class="card-sub">Época atual: <b>${escapeHtml(ep)}</b>. Os jogadores e jogos anteriores ficam guardados.</div>
     <div class="field-label">Época</div>
     <select id="epSeason"><option value="" selected disabled>Escolher época…</option>${epocasLista().map(e=>`<option value="${e}">${e}</option>`).join('')}</select>
