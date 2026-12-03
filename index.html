@@ -628,9 +628,44 @@ function saveUserData(){
     }
     snapshotIds();
     lastLoadAt = Date.now();
+    epocaSyncSoon();
   });
   saveChain = p.catch(()=>{});
   return p;
+}
+
+/* pasta da época (Drive + GitHub) e ficheiro Mensalidades_Epoca_AAAA-AAAA */
+let epocaSyncTimer = null, epocaSyncPrint = null;
+function epocaPrint(){
+  try{ return JSON.stringify([userData.players.map(p=>p.id+'|'+p.name+'|'+p.number), (userData.mensalidades||[]).map(m=>m.id+'|'+m.playerId+'|'+(m.month||m.date))]); }catch(e){ return ''; }
+}
+function epocaSyncSoon(){
+  try{
+    if(!session || !currentUser || !userData) return;
+    const ep = getEpoca();
+    if(!((userData.settings||{}).epocaPastas||{})[ep]) return;      /* só depois de a pasta existir */
+    const pr = epocaPrint();
+    if(epocaSyncPrint === null){ epocaSyncPrint = pr; return; }     /* primeira gravação da sessão: referência */
+    if(pr === epocaSyncPrint) return;
+    clearTimeout(epocaSyncTimer);
+    epocaSyncTimer = setTimeout(async ()=>{
+      try{
+        const r = await fetch(BACKEND_URL, {method:'POST', body: JSON.stringify(Object.assign({action:'epocaSync', target: currentUser.username, epoca: ep}, auth()))}).then(x=>x.json());
+        if(r && r.ok) epocaSyncPrint = pr;
+      }catch(e){}
+    }, 6000);
+  }catch(e){}
+}
+async function criarPastaEpoca(ep, completa){
+  const r = await api(completa ? 'epocaPasta' : 'epocaSync', Object.assign(auth(), {target: currentUser.username, epoca: ep}));
+  if(r && r.ok){
+    const st = userData.settings;
+    st.epocaPastas = st.epocaPastas || {};
+    st.epocaPastas[ep] = {folderUrl: r.folderUrl, sheetUrl: r.sheetUrl, github: r.github, at: Date.now()};
+    epocaSyncPrint = epocaPrint();
+    try{ await saveUserData(); }catch(e){}
+  }
+  return r;
 }
 
 async function sendMail({to, subject, bodyText, attachment}){
@@ -3315,10 +3350,37 @@ function buildJogoPDF(g){
 /* ===================================================================
    MENU 4 — MENSALIDADES
    =================================================================== */
+let mensView = 'lista';
+function mensMapaHtml(){
+  const ep = getEpoca(), y = parseInt(ep.slice(0,4),10);
+  const cols = [9,10,11,12,1,2,3,4,5,6].map(m=>({m, key:(m>=7?y:y+1)+'-'+String(m).padStart(2,'0')}));
+  const pago = {};
+  userData.mensalidades.forEach(m=>{
+    const k = m.month || String(m.date||'').slice(0,7);
+    (pago[m.playerId] = pago[m.playerId]||{})[k] = true;
+  });
+  const arq = getArquivo().filter(p=>pago[p.id] && cols.some(c=>pago[p.id][c.key]));
+  const lista = userData.players.concat(arq).sort((a,b)=> (Number(a.number)||999)-(Number(b.number)||999) || a.name.localeCompare(b.name,'pt'));
+  if(!lista.length) return '<div class="empty-state"><p>Sem atletas no plantel.</p></div>';
+  const th = 'padding:6px 4px;text-align:center;font-size:11px;';
+  const head = cols.map(c=>`<th style="${th}${c.m===1?'border-left:6px solid #000;':''}">${MESES_ABR[c.m-1]}</th>`).join('');
+  const rows = lista.map(p=>`<tr><td style="padding:6px 8px;white-space:nowrap;font-weight:600;">${escapeHtml(p.name)}</td>${cols.map(c=>{
+    const ok = pago[p.id] && pago[p.id][c.key];
+    return `<td style="padding:6px 2px;text-align:center;font-size:10px;font-weight:700;${c.m===1?'border-left:6px solid #000;':''}background:${ok?'#0b8fd0':'#86a56c'};color:${ok?'#fff':'transparent'};">${ok?'PAGO':'·'}</td>`;
+  }).join('')}</tr>`).join('');
+  const tot = cols.map(c=>lista.filter(p=>pago[p.id]&&pago[p.id][c.key]).length);
+  return `<div class="card-sub" style="margin:4px 0 8px;">Mapa de mensalidades · época ${escapeHtml(ep)} · <span style="color:#0b8fd0;font-weight:700;">azul = pago</span> · <span style="color:#86a56c;font-weight:700;">verde = em falta</span></div>
+  <div style="overflow-x:auto;"><table style="border-collapse:separate;border-spacing:2px;width:100%;font-size:12px;"><thead><tr><th style="${th}text-align:left;">Atleta</th>${head}</tr></thead><tbody>${rows}<tr><td style="padding:6px 8px;font-weight:700;">Total pagos</td>${tot.map((n,i)=>`<td style="text-align:center;font-weight:700;${cols[i].m===1?'border-left:6px solid #000;':''}">${n}</td>`).join('')}</tr></tbody></table></div>`;
+}
 function renderMensalidades(subhead, wrap, fab){
+  fab.onclick = openNewMensalidadeSheet;
+  const tabs = `<div style="display:flex;gap:8px;margin-bottom:10px;"><button class="ghost-btn" id="mvL" style="flex:1;${mensView==='lista'?'border-color:var(--gold,#d4a017);font-weight:700;':''}">Registos</button><button class="ghost-btn" id="mvM" style="flex:1;${mensView==='mapa'?'border-color:var(--gold,#d4a017);font-weight:700;':''}">🗓️ Mapa de mensalidades</button></div>`;
+  const wire = ()=>{ wrap.querySelector('#mvL').onclick = ()=>{ mensView='lista'; render(); }; wrap.querySelector('#mvM').onclick = ()=>{ mensView='mapa'; render(); }; };
+  if(mensView==='mapa'){ wrap.innerHTML = tabs + mensMapaHtml(); wire(); return; }
   const items = userData.mensalidades.slice().sort((a,b)=> b.ts-a.ts);
   if(items.length===0){
     wrap.innerHTML = `<div class="empty-state"><div class="big">€</div><p>Ainda não há mensalidades registadas.<br>Toca no botão dourado para adicionar a primeira.${userData.players.length===0 ? '<br><br>Adiciona primeiro jogadores no Plantel.' : ''}</p></div>`;
+    wrap.insertAdjacentHTML('afterbegin', tabs); wire();
   }else{
     wrap.innerHTML = `<div class="list">${items.map(m=>{
       const player = findPlayerBy(p=>p.id===m.playerId);
@@ -3327,7 +3389,7 @@ function renderMensalidades(subhead, wrap, fab){
         <div class="card-row">
           <div class="card-body">
             <div class="card-title">${escapeHtml(player ? player.name : '(jogador removido)')}</div>
-            <div class="card-sub">${formatDatePT(m.date)} · ${Number(m.amount).toFixed(2)} €</div>
+            <div class="card-sub">${formatDatePT(m.date)} · ${Number(m.amount).toFixed(2)} €${m.month ? ' · ' + MESES_ABR[parseInt(m.month.slice(5,7),10)-1] : ''}</div>
           </div>
           <button class="icon-btn del" data-id="${m.id}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
@@ -3335,6 +3397,7 @@ function renderMensalidades(subhead, wrap, fab){
         </div>
       </div>`;
     }).join('')}</div>`;
+    wrap.insertAdjacentHTML('afterbegin', tabs); wire();
     wrap.querySelectorAll('.icon-btn.del').forEach(el=>{
       el.onclick = async ()=>{
         userData.mensalidades = userData.mensalidades.filter(m=>m.id!==el.dataset.id);
@@ -3346,6 +3409,18 @@ function renderMensalidades(subhead, wrap, fab){
   fab.onclick = openNewMensalidadeSheet;
 }
 
+const MESES_ABR = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
+function mesesEpocaOpts(sel){
+  const y = parseInt(getEpoca().slice(0,4),10) || new Date().getFullYear();
+  const meses = [9,10,11,12,1,2,3,4,5,6,7,8];
+  let h = '';
+  meses.forEach(m=>{
+    const yy = m>=7 ? y : y+1, key = yy+'-'+String(m).padStart(2,'0');
+    const nomes = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    h += `<option value="${key}" ${key===sel?'selected':''}>${nomes[m-1]} ${yy}</option>`;
+  });
+  return h;
+}
 function openNewMensalidadeSheet(){
   if(userData.players.length===0){ showToast('Adiciona jogadores ao Plantel primeiro', true); return; }
   openSheetRaw(`
@@ -3354,6 +3429,8 @@ function openNewMensalidadeSheet(){
     <select id="mPlayer">${userData.players.map(p=>`<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('')}</select>
     <div class="field-label">Data de pagamento</div>
     <input type="date" id="mDate" value="${todayISO()}">
+    <div class="field-label">Mês a que respeita</div>
+    <select id="mMonth">${mesesEpocaOpts(todayISO().slice(0,7))}</select>
     <div class="field-label">Valor entregue (€)</div>
     <input type="number" min="0" step="0.01" id="mAmount" placeholder="0.00">
     <div class="sheet-actions">
@@ -3368,7 +3445,8 @@ function openNewMensalidadeSheet(){
     const amount = parseFloat(document.getElementById('mAmount').value) || 0;
     if(!playerId || !date) return;
     const player = findPlayerBy(p=>p.id===playerId);
-    userData.mensalidades.push({id:uid(), playerId, date, amount, ts:Date.now()});
+    const month = document.getElementById('mMonth').value;
+    userData.mensalidades.push({id:uid(), playerId, date, month, amount, ts:Date.now()});
     closeSheet(); render();
     try{ await saveUserData(); }catch(e){}
     sendMail({
@@ -4025,6 +4103,7 @@ function renderDefinicoes(wrap){
 async function saveEpoca(novaEp, novoEsc, transfer){
   const oldEp = getEpoca();
   try{
+    if(transfer && !((userData.settings||{}).epocaPastas||{})[oldEp]){ showToast('A guardar a época ' + oldEp + '...'); await criarPastaEpoca(oldEp, true); }
     if(!currentUser.owner && novoEsc && novoEsc !== currentUser.escalao){
       const r = await api('updateAccount', Object.assign(auth(), {target: currentUser.username, new: {username: currentUser.username, password: currentUser.password, escalao: novoEsc, email: currentUser.email}}));
       if(!r.ok){ showToast(errMsg(r.error), true); return false; }
@@ -4052,7 +4131,12 @@ async function saveEpoca(novaEp, novoEsc, transfer){
     userData.settings.epoca = novaEp;
     await saveUserData();
     updateHeaderTitle();
-    showToast('Época ' + novaEp + ' guardada');
+    showToast('Época ' + novaEp + ' guardada — a criar a pasta...');
+    criarPastaEpoca(novaEp, true).then(r=>{
+      if(r && r.ok) showToast('Pasta da época ' + novaEp + ' criada (Drive' + (r.github==='ok'?' + GitHub':'') + ')');
+      else showToast('Época guardada, mas a pasta não foi criada (atualiza o código do servidor)', true);
+      if(document.getElementById('epocaCard')) paintEpocaCard();
+    });
     return true;
   }catch(e){ showToast('Falha ao guardar', true); return false; }
 }
@@ -4112,6 +4196,7 @@ function paintEpocaCard(){
     <div class="field-label">Escalão</div>
     <select id="epEsc" ${currentUser.owner ? 'disabled' : ''}>${escOpts.map(e=>`<option value="${escapeHtml(e)}" ${e===currentUser.escalao?'selected':''}>${escapeHtml(e)}</option>`).join('')}</select>
     <button class="btn btn-primary" id="epSave" style="margin-top:12px;">GUARDAR ÉPOCA</button>
+    ${(()=>{ const pf = ((userData.settings||{}).epocaPastas||{})[ep]; return `<div class="card-sub" style="margin-top:12px;">📁 Pasta da época ${escapeHtml(ep)}: ${pf ? `<a href="${escapeHtml(pf.folderUrl)}" target="_blank" rel="noopener">abrir pasta</a> · <a href="${escapeHtml(pf.sheetUrl)}" target="_blank" rel="noopener">abrir Mensalidades</a> · GitHub: ${pf.github==='ok'?'✅':escapeHtml(pf.github||'—')}` : 'ainda não criada.'}</div><button class="ghost-btn" id="epPasta" style="margin-top:8px;">📁 ${pf?'Atualizar':'Criar'} pasta da época</button>`; })()}
 
     <div class="field-label" style="margin-top:20px;">Competições da época ${escapeHtml(ep)}</div>
     <div id="epCompList">${comps.length ? comps.map(c=>`<div class="ep-row"><span class="ep-logo">${(COMP_KINDS[c.kind]||COMP_KINDS.campeonato).ico}</span><div class="ep-n">${escapeHtml(c.name)}<div class="ep-k">${(COMP_KINDS[c.kind]||COMP_KINDS.campeonato).nome}</div></div><button class="ep-x" data-delcomp="${c.id}" aria-label="Eliminar">✕</button></div>`).join('') : '<div class="card-sub">Ainda não há competições.</div>'}</div>
@@ -4129,6 +4214,12 @@ function paintEpocaCard(){
   document.getElementById('epSave').onclick = ()=>{
     const novaEp = document.getElementById('epSeason').value, novoEsc = document.getElementById('epEsc').value;
     if(novaEp === ep) saveEpoca(novaEp, novoEsc, null); else paintTransferPanel(novaEp, novoEsc);
+  };
+  document.getElementById('epPasta').onclick = async ()=>{
+    const b = document.getElementById('epPasta'); b.disabled = true; b.textContent = 'A criar...';
+    const r = await criarPastaEpoca(ep, true);
+    showToast(r && r.ok ? 'Pasta da época atualizada' : 'Não foi possível (atualiza o código do servidor)', !(r&&r.ok));
+    paintEpocaCard();
   };
   document.getElementById('epCAdd').onclick = async ()=>{
     const name = document.getElementById('epCName').value.trim();
