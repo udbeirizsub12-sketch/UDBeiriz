@@ -3441,7 +3441,7 @@ function openNewMensalidadeSheet(){
       <button type="button" class="ghost-btn" id="mAll" style="flex:1;padding:8px 4px;font-size:12px;">⭐ Época inteira</button>
       <button type="button" class="ghost-btn" id="mClr" style="flex:1;padding:8px 4px;font-size:12px;">Limpar</button>
     </div>
-    <div id="mIniRow" style="display:none;margin-bottom:8px;"><div class="card-sub" style="margin-bottom:4px;">O atleta entrou no clube em:</div><select id="mIniSel"></select></div>
+    <div id="mIniRow" style="display:none;margin-bottom:8px;"><div class="card-sub" style="margin-bottom:4px;">O atleta entrou no clube em:</div><div id="mIniSel" style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;"></div></div>
     <div id="mGrid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;"></div>
     <div class="field-label">Valor por mês (€)</div>
     <input type="number" min="0" step="0.01" id="mValor" value="${valorInicial}">
@@ -3478,19 +3478,21 @@ function openNewMensalidadeSheet(){
   const ini = l0.find(x=>x.key===mesHoje) || l0[0];
   if(ini) sel[ini.key] = true;
   const iniSel = document.getElementById('mIniSel');
+  const setInicio = val=>{
+    const pl = curPlayer(); if(!pl.id) return;
+    if(val) pl.inicio = val; else delete pl.inicio;
+    Object.keys(sel).forEach(k=>delete sel[k]); totalManual = false;
+    const l = livres(); if(l[0]) sel[l[0].key] = true;
+    paintIniSel(); paint();
+  };
   const paintIniSel = ()=>{
-    iniSel.innerHTML = `<option value="">Desde o início da época</option>` + meses.map(x=>`<option value="${x.key}" ${x.key===inicioDe()?'selected':''}>${x.nome}</option>`).join('');
-    document.getElementById('mIniRow').style.display = inicioDe() ? 'block' : document.getElementById('mIniRow').style.display;
+    const cur = inicioDe();
+    const chip = (v,t,span)=>`<button type="button" data-i="${v}" style="${span?'grid-column:1 / -1;':''}border:1.5px solid ${cur===v?'#ffd400':'rgba(255,255,255,.18)'};background:${cur===v?'#ffd400':'transparent'};color:${cur===v?'#0a1f2b':'inherit'};border-radius:10px;padding:8px 2px;font-size:12px;font-weight:700;cursor:pointer;">${t}</button>`;
+    iniSel.innerHTML = chip('','Desde o início da época',true) + meses.map(x=>chip(x.key,x.nome,false)).join('');
+    iniSel.querySelectorAll('button[data-i]').forEach(b=> b.onclick = ()=> setInicio(b.dataset.i));
   };
   paintIniSel();
   document.getElementById('mIni').onclick = ()=>{ const r = document.getElementById('mIniRow'); r.style.display = r.style.display==='none' ? 'block' : 'none'; };
-  iniSel.onchange = ()=>{
-    const pl = curPlayer(); if(!pl.id) return;
-    if(iniSel.value) pl.inicio = iniSel.value; else delete pl.inicio;
-    Object.keys(sel).forEach(k=>delete sel[k]); totalManual = false;
-    const l = livres(); if(l[0]) sel[l[0].key] = true;
-    paint();
-  };
   document.getElementById('mPlayer').onchange = ()=>{ Object.keys(sel).forEach(k=>delete sel[k]); totalManual = false; const l = livres(); if(l[0]) sel[l[0].key] = true; paintIniSel(); paint(); };
   document.getElementById('mValor').oninput = ()=>{ totalManual = false; recalc(); };
   document.getElementById('mAmount').oninput = ()=>{ totalManual = true; };
