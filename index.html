@@ -87,10 +87,13 @@ header{
 .def-nav{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;}
 .def-nav button{flex:0 0 auto;border:1px solid rgba(255,255,255,0.1);background:var(--bg-0);color:var(--muted);font-family:inherit;font-weight:700;font-size:13.5px;padding:10px 14px;border-radius:12px;cursor:pointer;white-space:nowrap;}
 .def-nav button.on{background:var(--gold);color:#0a1f2b;border-color:var(--gold);}
+.def-nav button.sub{font-size:12.5px;padding:8px 12px;}
+.def-nav button.sub.on{background:#2fa8e0;color:#04202e;border-color:#2fa8e0;}
 @media(min-width:700px){
   .def-layout{flex-direction:row;align-items:flex-start;gap:16px;}
   .def-nav{flex-direction:column;width:190px;flex-shrink:0;overflow:visible;position:sticky;top:12px;}
   .def-nav button{text-align:left;}
+  .def-nav button.sub{margin-left:26px;}
 }
 .starter-btn{margin-top:4px;border:1px solid rgba(255,255,255,0.12);background:transparent;color:var(--muted);font-family:inherit;font-weight:700;font-size:11.5px;padding:3px 9px;border-radius:99px;cursor:pointer;}
 .starter-btn.on{background:var(--gold);color:#0a1f2b;border-color:var(--gold);}
@@ -4063,7 +4066,8 @@ async function afterConvShared(c){
    MENU 5 — DEFINIÇÕES
    =================================================================== */
 let defSec = 'conta';
-const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['avisos','🎂 Aniversários'],['copias','💾 Cópias']];
+let goDefSec = ()=>{};
+const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['avisos','🎂 Aniversários'],['copias','💾 Cópias']];
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
@@ -4080,12 +4084,13 @@ function renderDefinicoes(wrap){
     </div>
     <div class="card" id="epocaCard" data-sec="epoca"></div>
     <div class="card" id="epocaEditCard" data-sec="epocaedit"></div>
+    <div class="card" id="atletasCard" data-sec="atletas"></div>
     <div class="card" id="teamCard" data-sec="acessos"></div>
     <div class="card" id="bdayCard" data-sec="avisos"></div>
     <div class="card" id="backupCard" data-sec="copias"></div>
     </div>
     <nav class="def-nav" id="defNav">
-      ${DEF_SECS.map(x=>`<button type="button" data-s="${x[0]}">${x[1]}</button>`).join('')}
+      ${DEF_SECS.map(x=>`<button type="button" data-s="${x[0]}"${(x[0]==='epocaedit'||x[0]==='atletas')?' class="sub"':''}>${x[1]}</button>`).join('')}
     </nav></div>
   `;
   const showSec = ()=>{
@@ -4094,6 +4099,7 @@ function renderDefinicoes(wrap){
   };
   wrap.querySelectorAll('#defNav button').forEach(b=> b.onclick = ()=>{ defSec = b.dataset.s; showSec(); window.scrollTo(0,0); });
   showSec();
+  goDefSec = sec=>{ defSec = sec; showSec(); window.scrollTo(0,0); };
   document.getElementById('defSave').onclick = saveDefinicoes;
   paintEpocaCard();
   paintTeamCard();
@@ -4190,6 +4196,7 @@ function paintNovoPlantelPage(box){
     if(por>0 && !await confirmBox('Concluir?', `Ainda há <b>${por}</b> atletas por decidir. Ficam fora do plantel (no arquivo) e podes trazê-los depois. Concluir mesmo assim?`, 'Concluir')) return;
     delete userData.settings.renovacao;
     await guardar();
+    goDefSec('epoca');
     showToast('Nova época pronta');
   };
 }
@@ -4228,13 +4235,7 @@ function confirmBox(titulo, texto, okLabel, perigo){
 }
 function paintEpocaCard(){
   const box = document.getElementById('epocaCard'); if(!box) return;
-  if(renovAtiva()){
-    paintNovoPlantelPage(box);
-    const eb0 = document.getElementById('epocaEditCard');
-    if(eb0){ eb0.innerHTML = `<div class="card-title">✏️ Editar época</div><div id="epBodyEdit"></div>`; paintEpocaEditar(eb0.querySelector('#epBodyEdit')); }
-    return;
-  }
-  box.innerHTML = `<div class="card-title">📅 Nova época <span style="font-size:11px;font-weight:600;opacity:.6;">· versão 04/12 · novo plantel</span></div>
+  box.innerHTML = `<div class="card-title">📅 Nova época <span style="font-size:11px;font-weight:600;opacity:.6;">· versão 04/12 · atletas</span></div>
     <div class="card-sub">Época atual: <b>${escapeHtml(getEpoca())}</b> · ${escapeHtml(escalaoAtual())}</div>
     <div id="epBody"></div>`;
   paintEpocaNova(box.querySelector('#epBody'));
@@ -4242,6 +4243,11 @@ function paintEpocaCard(){
   if(eb){
     eb.innerHTML = `<div class="card-title">✏️ Editar época</div><div id="epBodyEdit"></div>`;
     paintEpocaEditar(eb.querySelector('#epBodyEdit'));
+  }
+  const ab = document.getElementById('atletasCard');
+  if(ab){
+    if(renovAtiva()) paintNovoPlantelPage(ab);
+    else ab.innerHTML = `<div class="card-title">👥 Atletas</div><div class="card-sub" style="margin-top:6px;">Aqui escolhes quais os atletas que renovam ou não, quando crias uma nova época. Vai a <b>Nova época</b>, escolhe a época e o escalão e guarda.</div>`;
   }
 }
 function escOptsHtml(sel){
@@ -4262,7 +4268,7 @@ function paintEpocaNova(body){
     const b = document.getElementById('epSave'); b.disabled = true; b.textContent = 'A guardar...';
     const mudou = !(novaEp === ep && novoEsc === escalaoAtual());
     renovTab = 'plantel';
-    saveEpoca(novaEp, novoEsc, mudou ? {novoPlantel:true} : null).then(ok=>{ if(document.getElementById('epocaCard')) paintEpocaCard(); });
+    saveEpoca(novaEp, novoEsc, mudou ? {novoPlantel:true} : null).then(ok=>{ if(document.getElementById('epocaCard')){ paintEpocaCard(); if(ok && mudou) goDefSec('atletas'); } });
   };
 }
 function paintEpocaEditar(body){
