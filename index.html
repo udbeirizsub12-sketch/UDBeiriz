@@ -111,7 +111,8 @@ header{
 .logout-btn svg{width:18px;height:18px;}
 
 .admin-switch{padding:0 20px 10px 20px;max-width:560px;margin:0 auto;width:100%;}
-.admin-switch select{background:var(--card);}
+select{-webkit-appearance:none;appearance:none;padding-right:40px !important;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23ffd400' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>") !important;background-repeat:no-repeat !important;background-position:right 14px center !important;background-size:18px !important;}
+.admin-switch select{background-color:var(--card);}
 
 .tabs{display:flex;gap:6px;padding:4px 14px 12px 14px;overflow-x:auto;position:sticky;top:76px;z-index:19;
   background:linear-gradient(180deg, rgba(6,18,23,0.9), transparent);}
@@ -3441,7 +3442,7 @@ function openNewMensalidadeSheet(){
       <button type="button" class="ghost-btn" id="mAll" style="flex:1;padding:8px 4px;font-size:12px;">⭐ Época inteira</button>
       <button type="button" class="ghost-btn" id="mClr" style="flex:1;padding:8px 4px;font-size:12px;">Limpar</button>
     </div>
-    <div id="mIniRow" style="display:none;margin-bottom:8px;"><div class="card-sub" style="margin-bottom:4px;">O atleta entrou no clube em:</div><div id="mIniSel" style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;"></div></div>
+    <div id="mIniRow" style="display:none;margin-bottom:8px;"><div class="card-sub" style="margin-bottom:4px;">O atleta entrou no clube em:</div><select id="mIniSel"></select></div>
     <div id="mGrid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;"></div>
     <div class="field-label">Valor por mês (€)</div>
     <input type="number" min="0" step="0.01" id="mValor" value="${valorInicial}">
@@ -3478,21 +3479,19 @@ function openNewMensalidadeSheet(){
   const ini = l0.find(x=>x.key===mesHoje) || l0[0];
   if(ini) sel[ini.key] = true;
   const iniSel = document.getElementById('mIniSel');
-  const setInicio = val=>{
-    const pl = curPlayer(); if(!pl.id) return;
-    if(val) pl.inicio = val; else delete pl.inicio;
-    Object.keys(sel).forEach(k=>delete sel[k]); totalManual = false;
-    const l = livres(); if(l[0]) sel[l[0].key] = true;
-    paintIniSel(); paint();
-  };
   const paintIniSel = ()=>{
-    const cur = inicioDe();
-    const chip = (v,t,span)=>`<button type="button" data-i="${v}" style="${span?'grid-column:1 / -1;':''}border:1.5px solid ${cur===v?'#ffd400':'rgba(255,255,255,.18)'};background:${cur===v?'#ffd400':'transparent'};color:${cur===v?'#0a1f2b':'inherit'};border-radius:10px;padding:8px 2px;font-size:12px;font-weight:700;cursor:pointer;">${t}</button>`;
-    iniSel.innerHTML = chip('','Desde o início da época',true) + meses.map(x=>chip(x.key,x.nome,false)).join('');
-    iniSel.querySelectorAll('button[data-i]').forEach(b=> b.onclick = ()=> setInicio(b.dataset.i));
+    iniSel.innerHTML = `<option value="">Desde o início da época</option>` + meses.map(x=>`<option value="${x.key}" ${x.key===inicioDe()?'selected':''}>${x.nome}</option>`).join('');
+    document.getElementById('mIniRow').style.display = inicioDe() ? 'block' : document.getElementById('mIniRow').style.display;
   };
   paintIniSel();
   document.getElementById('mIni').onclick = ()=>{ const r = document.getElementById('mIniRow'); r.style.display = r.style.display==='none' ? 'block' : 'none'; };
+  iniSel.onchange = ()=>{
+    const pl = curPlayer(); if(!pl.id) return;
+    if(iniSel.value) pl.inicio = iniSel.value; else delete pl.inicio;
+    Object.keys(sel).forEach(k=>delete sel[k]); totalManual = false;
+    const l = livres(); if(l[0]) sel[l[0].key] = true;
+    paint();
+  };
   document.getElementById('mPlayer').onchange = ()=>{ Object.keys(sel).forEach(k=>delete sel[k]); totalManual = false; const l = livres(); if(l[0]) sel[l[0].key] = true; paintIniSel(); paint(); };
   document.getElementById('mValor').oninput = ()=>{ totalManual = false; recalc(); };
   document.getElementById('mAmount').oninput = ()=>{ totalManual = true; };
