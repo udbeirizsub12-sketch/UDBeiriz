@@ -3414,49 +3414,98 @@ function renderMensalidades(subhead, wrap, fab){
 }
 
 const MESES_ABR = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
-function mesesEpocaOpts(sel){
+function mesesDaEpoca(){
   const y = parseInt(getEpoca().slice(0,4),10) || new Date().getFullYear();
-  const meses = [9,10,11,12,1,2,3,4,5,6,7,8];
-  let h = '';
-  meses.forEach(m=>{
-    const yy = m>=7 ? y : y+1, key = yy+'-'+String(m).padStart(2,'0');
-    const nomes = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-    h += `<option value="${key}" ${key===sel?'selected':''}>${nomes[m-1]} ${yy}</option>`;
-  });
-  return h;
+  return [9,10,11,12,1,2,3,4,5,6].map(m=>({m, key:(m>=7?y:y+1)+'-'+String(m).padStart(2,'0'), nome:MESES_ABR[m-1]+'/'+String((m>=7?y:y+1)).slice(2)}));
+}
+function mesesPagosDe(playerId){
+  const set = {};
+  (userData.mensalidades||[]).forEach(m=>{ if(m.playerId===playerId) set[String(m.month || String(m.date||'').slice(0,7))] = true; });
+  return set;
 }
 function openNewMensalidadeSheet(){
   if(userData.players.length===0){ showToast('Adiciona jogadores ao Plantel primeiro', true); return; }
+  const meses = mesesDaEpoca();
+  const valorInicial = (userData.settings && userData.settings.valorMensal) || 25;
+  const sel = {};            /* meses escolhidos neste registo */
+  let totalManual = false;
   openSheetRaw(`
     <h2>Nova mensalidade</h2>
     <div class="field-label">Jogador</div>
     <select id="mPlayer">${userData.players.map(p=>`<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('')}</select>
     <div class="field-label">Data de pagamento</div>
     <input type="date" id="mDate" value="${todayISO()}">
-    <div class="field-label">Mês a que respeita</div>
-    <select id="mMonth">${mesesEpocaOpts(todayISO().slice(0,7))}</select>
-    <div class="field-label">Valor entregue (€)</div>
+    <div class="field-label">Meses a pagar (época ${escapeHtml(getEpoca())})</div>
+    <div style="display:flex;gap:6px;margin-bottom:8px;">
+      <button type="button" class="ghost-btn" id="mTri" style="flex:1;padding:8px 4px;font-size:12px;">Próximos 3</button>
+      <button type="button" class="ghost-btn" id="mAll" style="flex:1;padding:8px 4px;font-size:12px;">⭐ Época inteira</button>
+      <button type="button" class="ghost-btn" id="mClr" style="flex:1;padding:8px 4px;font-size:12px;">Limpar</button>
+    </div>
+    <div id="mGrid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;"></div>
+    <div class="field-label">Valor por mês (€)</div>
+    <input type="number" min="0" step="0.01" id="mValor" value="${valorInicial}">
+    <div class="field-label">Total entregue (€)</div>
     <input type="number" min="0" step="0.01" id="mAmount" placeholder="0.00">
+    <div class="card-sub" id="mResumo" style="margin-top:6px;"></div>
     <div class="sheet-actions">
       <button class="btn-cancel" id="mCancel">Cancelar</button>
       <button class="btn-save" id="mSave">Guardar e enviar</button>
     </div>
   `);
+  const grid = document.getElementById('mGrid');
+  const pagos = ()=> mesesPagosDe(document.getElementById('mPlayer').value);
+  const livres = ()=>{ const pg = pagos(); return meses.filter(x=>!pg[x.key]); };
+  const recalc = ()=>{
+    const n = Object.keys(sel).filter(k=>sel[k]).length, v = parseFloat(document.getElementById('mValor').value) || 0;
+    if(!totalManual) document.getElementById('mAmount').value = n ? (n*v).toFixed(2) : '';
+    document.getElementById('mResumo').textContent = n ? `${n} ${n===1?'mês':'meses'} × ${v.toFixed(2)} €` : 'Escolhe pelo menos um mês.';
+  };
+  const paint = ()=>{
+    const pg = pagos();
+    grid.innerHTML = meses.map(x=>{
+      const pago = !!pg[x.key], on = !!sel[x.key];
+      return `<button type="button" data-k="${x.key}" ${pago?'disabled':''} style="border:1.5px solid ${on?'#0b8fd0':'rgba(255,255,255,.18)'};background:${pago?'#1f7a3d33':on?'#0b8fd0':'transparent'};color:${on?'#fff':'inherit'};border-radius:10px;padding:8px 2px;font-size:12px;font-weight:700;cursor:${pago?'default':'pointer'};opacity:${pago?.6:1};">${x.nome}${pago?'<br><span style="font-size:10px;">✔ pago</span>':''}</button>`;
+    }).join('');
+    grid.querySelectorAll('button[data-k]').forEach(b=> b.onclick = ()=>{ sel[b.dataset.k] = !sel[b.dataset.k]; totalManual = false; paint(); });
+    recalc();
+  };
+  /* mês de partida: o mês do pagamento, se estiver livre */
+  const mesHoje = todayISO().slice(0,7), l0 = livres();
+  const ini = l0.find(x=>x.key===mesHoje) || l0[0];
+  if(ini) sel[ini.key] = true;
+  document.getElementById('mPlayer').onchange = ()=>{ Object.keys(sel).forEach(k=>delete sel[k]); totalManual = false; const l = livres(); if(l[0]) sel[l[0].key] = true; paint(); };
+  document.getElementById('mValor').oninput = ()=>{ totalManual = false; recalc(); };
+  document.getElementById('mAmount').oninput = ()=>{ totalManual = true; };
+  document.getElementById('mAll').onclick = ()=>{ Object.keys(sel).forEach(k=>delete sel[k]); livres().forEach(x=>sel[x.key]=true); totalManual = false; paint(); };
+  document.getElementById('mTri').onclick = ()=>{ Object.keys(sel).forEach(k=>delete sel[k]); livres().slice(0,3).forEach(x=>sel[x.key]=true); totalManual = false; paint(); };
+  document.getElementById('mClr').onclick = ()=>{ Object.keys(sel).forEach(k=>delete sel[k]); totalManual = false; paint(); };
+  paint();
   document.getElementById('mCancel').onclick = closeSheet;
   document.getElementById('mSave').onclick = async ()=>{
     const playerId = document.getElementById('mPlayer').value;
     const date = document.getElementById('mDate').value;
-    const amount = parseFloat(document.getElementById('mAmount').value) || 0;
-    if(!playerId || !date) return;
+    const escolhidos = meses.filter(x=>sel[x.key]);
+    if(!playerId || !date){ return; }
+    if(!escolhidos.length){ showToast('Escolhe pelo menos um mês', true); return; }
+    const valor = parseFloat(document.getElementById('mValor').value) || 0;
+    const total = parseFloat(document.getElementById('mAmount').value);
+    const totalFinal = isNaN(total) ? valor*escolhidos.length : total;
     const player = findPlayerBy(p=>p.id===playerId);
-    const month = document.getElementById('mMonth').value;
-    userData.mensalidades.push({id:uid(), playerId, date, month, amount, ts:Date.now()});
+    /* o total reparte-se pelos meses (o último leva a diferença dos cêntimos) */
+    let resto = Math.round(totalFinal*100);
+    const base = Math.floor(resto/escolhidos.length);
+    escolhidos.forEach((x,i)=>{
+      const cents = i===escolhidos.length-1 ? resto : base; resto -= cents;
+      userData.mensalidades.push({id:uid(), playerId, date, month:x.key, amount:cents/100, ts:Date.now()+i});
+    });
+    if(valor>0){ userData.settings.valorMensal = valor; }
     closeSheet(); render();
     try{ await saveUserData(); }catch(e){}
+    const lista = escolhidos.map(x=>x.nome).join(', ');
     sendMail({
       to: currentUser.email,
       subject: `UDB ${currentUser.escalao} — Mensalidade de ${player.name}`,
-      bodyText: `Nova mensalidade registada:\n\nJogador: ${player.name}\nData: ${formatDatePT(date)}\nValor entregue: ${amount.toFixed(2)} €`
+      bodyText: `Nova mensalidade registada:\n\nJogador: ${player.name}\nData de pagamento: ${formatDatePT(date)}\nMeses: ${lista}\nTotal entregue: ${totalFinal.toFixed(2)} €`
     }).then(()=> showToast('Guardado — email enviado')).catch(e=>{ console.error(e); showToast('Guardado, mas o email falhou', true); });
   };
 }
