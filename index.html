@@ -893,7 +893,7 @@ const MENU = [
   {id:'plantel', icon:'👕', label:'Plantel', sub:'Jogadores e camisolas'},
   {id:'presencas', icon:'✅', label:'Presenças', sub:'Treinos e presenças'},
   {id:'jogos', icon:'⚽', label:'Jogos', sub:'Calendário, golos e resultados'},
-  {id:'mensalidades', icon:'💶', label:'Mensalidades', sub:'Pagamentos dos atletas'},
+  {id:'mensalidades', icon:'💶', label:'Pagamentos', sub:'Mensalidades dos atletas'},
   {id:'convocados', icon:'📣', label:'Convocados', sub:'Cartaz do jogo'},
   {id:'relatorios', icon:'📊', label:'Relatórios', sub:'Presenças por semana e mais'},
   {id:'comunicacao', icon:'📢', label:'Comunicação', sub:'Comunicados e planos'},
@@ -3379,7 +3379,7 @@ function mensMapaHtml(){
 }
 function renderMensalidades(subhead, wrap, fab){
   fab.onclick = openNewMensalidadeSheet;
-  const tabs = `<div style="display:flex;gap:8px;margin-bottom:10px;"><button class="ghost-btn" id="mvL" style="flex:1;${mensView==='lista'?'border-color:var(--gold,#d4a017);font-weight:700;':''}">Registos</button><button class="ghost-btn" id="mvM" style="flex:1;${mensView==='mapa'?'border-color:var(--gold,#d4a017);font-weight:700;':''}">🗓️ Mapa de mensalidades</button></div>`;
+  const tabs = `<div style="display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="ghost-btn" style="flex:0 0 auto;padding:10px 18px;background:#ffd400;border-color:#ffd400;color:#0a1f2b;font-weight:800;">💶 Mensalidades</button></div><div style="display:flex;gap:8px;margin-bottom:10px;"><button class="ghost-btn" id="mvL" style="flex:1;${mensView==='lista'?'border-color:var(--gold,#d4a017);font-weight:700;':''}">Registos</button><button class="ghost-btn" id="mvM" style="flex:1;${mensView==='mapa'?'border-color:var(--gold,#d4a017);font-weight:700;':''}">🗓️ Mapa de mensalidades</button></div>`;
   const wire = ()=>{ wrap.querySelector('#mvL').onclick = ()=>{ mensView='lista'; render(); }; wrap.querySelector('#mvM').onclick = ()=>{ mensView='mapa'; render(); }; };
   if(mensView==='mapa'){ wrap.innerHTML = tabs + mensMapaHtml(); wire(); return; }
   const items = userData.mensalidades.slice().sort((a,b)=> b.ts-a.ts);
