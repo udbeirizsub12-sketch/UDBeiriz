@@ -640,7 +640,7 @@ function saveUserData(){
 /* pasta da época (Drive + GitHub) e ficheiro Mensalidades_Epoca_AAAA-AAAA */
 let epocaSyncTimer = null, epocaSyncPrint = null;
 function epocaPrint(){
-  try{ return JSON.stringify([userData.players.map(p=>p.id+'|'+p.name+'|'+p.number), (userData.mensalidades||[]).map(m=>m.id+'|'+m.playerId+'|'+(m.month||m.date))]); }catch(e){ return ''; }
+  try{ return JSON.stringify([userData.players.map(p=>p.id+'|'+p.name+'|'+p.number+'|'+(p.inicio||'')), (userData.mensalidades||[]).map(m=>m.id+'|'+m.playerId+'|'+(m.month||m.date))]); }catch(e){ return ''; }
 }
 function epocaSyncSoon(){
   try{
@@ -3369,11 +3369,11 @@ function mensMapaHtml(){
   const th = 'padding:6px 4px;text-align:center;font-size:11px;';
   const head = cols.map(c=>`<th style="${th}${c.m===1?'border-left:6px solid #000;':''}">${MESES_ABR[c.m-1]}</th>`).join('');
   const rows = lista.map(p=>`<tr><td style="padding:6px 8px;white-space:nowrap;font-weight:600;">${escapeHtml(p.name)}</td>${cols.map(c=>{
-    const ok = pago[p.id] && pago[p.id][c.key];
-    return `<td style="padding:6px 2px;text-align:center;font-size:10px;font-weight:700;${c.m===1?'border-left:6px solid #000;':''}background:${ok?'#0b8fd0':'#86a56c'};color:${ok?'#fff':'transparent'};">${ok?'PAGO':'·'}</td>`;
+    const ok = pago[p.id] && pago[p.id][c.key], iso = !ok && p.inicio && c.key < p.inicio;
+    return `<td style="padding:6px 2px;text-align:center;font-size:10px;font-weight:700;${c.m===1?'border-left:6px solid #000;':''}background:${ok?'#0b8fd0':iso?'#5a5a5a':'#86a56c'};color:${ok||iso?'#fff':'transparent'};">${ok?'PAGO':iso?'—':'·'}</td>`;
   }).join('')}</tr>`).join('');
   const tot = cols.map(c=>lista.filter(p=>pago[p.id]&&pago[p.id][c.key]).length);
-  return `<div class="card-sub" style="margin:4px 0 8px;">Mapa de mensalidades · época ${escapeHtml(ep)} · <span style="color:#0b8fd0;font-weight:700;">azul = pago</span> · <span style="color:#86a56c;font-weight:700;">verde = em falta</span></div>
+  return `<div class="card-sub" style="margin:4px 0 8px;">Mapa de mensalidades · época ${escapeHtml(ep)} · <span style="color:#0b8fd0;font-weight:700;">azul = pago</span> · <span style="color:#86a56c;font-weight:700;">verde = em falta</span> · <span style="color:#9a9a9a;font-weight:700;">cinzento = ainda não estava no clube</span></div>
   <div style="overflow-x:auto;"><table style="border-collapse:separate;border-spacing:2px;width:100%;font-size:12px;"><thead><tr><th style="${th}text-align:left;">Atleta</th>${head}</tr></thead><tbody>${rows}<tr><td style="padding:6px 8px;font-weight:700;">Total pagos</td>${tot.map((n,i)=>`<td style="text-align:center;font-weight:700;${cols[i].m===1?'border-left:6px solid #000;':''}">${n}</td>`).join('')}</tr></tbody></table></div>`;
 }
 function renderMensalidades(subhead, wrap, fab){
@@ -3437,10 +3437,11 @@ function openNewMensalidadeSheet(){
     <input type="date" id="mDate" value="${todayISO()}">
     <div class="field-label">Meses a pagar (época ${escapeHtml(getEpoca())})</div>
     <div style="display:flex;gap:6px;margin-bottom:8px;">
-      <button type="button" class="ghost-btn" id="mTri" style="flex:1;padding:8px 4px;font-size:12px;">Próximos 3</button>
+      <button type="button" class="ghost-btn" id="mIni" style="flex:1;padding:8px 4px;font-size:12px;">🆕 Começou em…</button>
       <button type="button" class="ghost-btn" id="mAll" style="flex:1;padding:8px 4px;font-size:12px;">⭐ Época inteira</button>
       <button type="button" class="ghost-btn" id="mClr" style="flex:1;padding:8px 4px;font-size:12px;">Limpar</button>
     </div>
+    <div id="mIniRow" style="display:none;margin-bottom:8px;"><div class="card-sub" style="margin-bottom:4px;">O atleta entrou no clube em:</div><select id="mIniSel"></select></div>
     <div id="mGrid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;"></div>
     <div class="field-label">Valor por mês (€)</div>
     <input type="number" min="0" step="0.01" id="mValor" value="${valorInicial}">
@@ -3454,7 +3455,10 @@ function openNewMensalidadeSheet(){
   `);
   const grid = document.getElementById('mGrid');
   const pagos = ()=> mesesPagosDe(document.getElementById('mPlayer').value);
-  const livres = ()=>{ const pg = pagos(); return meses.filter(x=>!pg[x.key]); };
+  const curPlayer = ()=> userData.players.find(p=>p.id===document.getElementById('mPlayer').value) || {};
+  const inicioDe = ()=> curPlayer().inicio || '';
+  const isento = x=> inicioDe() && x.key < inicioDe();
+  const livres = ()=>{ const pg = pagos(); return meses.filter(x=>!pg[x.key] && !isento(x)); };
   const recalc = ()=>{
     const n = Object.keys(sel).filter(k=>sel[k]).length, v = parseFloat(document.getElementById('mValor').value) || 0;
     if(!totalManual) document.getElementById('mAmount').value = n ? (n*v).toFixed(2) : '';
@@ -3463,8 +3467,8 @@ function openNewMensalidadeSheet(){
   const paint = ()=>{
     const pg = pagos();
     grid.innerHTML = meses.map(x=>{
-      const pago = !!pg[x.key], on = !!sel[x.key];
-      return `<button type="button" data-k="${x.key}" ${pago?'disabled':''} style="border:1.5px solid ${on?'#0b8fd0':'rgba(255,255,255,.18)'};background:${pago?'#1f7a3d33':on?'#0b8fd0':'transparent'};color:${on?'#fff':'inherit'};border-radius:10px;padding:8px 2px;font-size:12px;font-weight:700;cursor:${pago?'default':'pointer'};opacity:${pago?.6:1};">${x.nome}${pago?'<br><span style="font-size:10px;">✔ pago</span>':''}</button>`;
+      const pago = !!pg[x.key], on = !!sel[x.key], iso = isento(x);
+      return `<button type="button" data-k="${x.key}" ${(pago||iso)?'disabled':''} style="border:1.5px ${iso?'dashed':'solid'} ${on?'#0b8fd0':'rgba(255,255,255,.18)'};background:${pago?'#1f7a3d33':on?'#0b8fd0':'transparent'};color:${on?'#fff':'inherit'};border-radius:10px;padding:8px 2px;font-size:12px;font-weight:700;cursor:${(pago||iso)?'default':'pointer'};opacity:${pago?.6:iso?.4:1};">${x.nome}${pago?'<br><span style="font-size:10px;">✔ pago</span>':''}${iso?'<br><span style="font-size:10px;">isento</span>':''}</button>`;
     }).join('');
     grid.querySelectorAll('button[data-k]').forEach(b=> b.onclick = ()=>{ sel[b.dataset.k] = !sel[b.dataset.k]; totalManual = false; paint(); });
     recalc();
@@ -3473,12 +3477,26 @@ function openNewMensalidadeSheet(){
   const mesHoje = todayISO().slice(0,7), l0 = livres();
   const ini = l0.find(x=>x.key===mesHoje) || l0[0];
   if(ini) sel[ini.key] = true;
-  document.getElementById('mPlayer').onchange = ()=>{ Object.keys(sel).forEach(k=>delete sel[k]); totalManual = false; const l = livres(); if(l[0]) sel[l[0].key] = true; paint(); };
+  const iniSel = document.getElementById('mIniSel');
+  const paintIniSel = ()=>{
+    iniSel.innerHTML = `<option value="">Desde o início da época</option>` + meses.map(x=>`<option value="${x.key}" ${x.key===inicioDe()?'selected':''}>${x.nome}</option>`).join('');
+    document.getElementById('mIniRow').style.display = inicioDe() ? 'block' : document.getElementById('mIniRow').style.display;
+  };
+  paintIniSel();
+  document.getElementById('mIni').onclick = ()=>{ const r = document.getElementById('mIniRow'); r.style.display = r.style.display==='none' ? 'block' : 'none'; };
+  iniSel.onchange = ()=>{
+    const pl = curPlayer(); if(!pl.id) return;
+    if(iniSel.value) pl.inicio = iniSel.value; else delete pl.inicio;
+    Object.keys(sel).forEach(k=>delete sel[k]); totalManual = false;
+    const l = livres(); if(l[0]) sel[l[0].key] = true;
+    paint();
+  };
+  document.getElementById('mPlayer').onchange = ()=>{ Object.keys(sel).forEach(k=>delete sel[k]); totalManual = false; const l = livres(); if(l[0]) sel[l[0].key] = true; paintIniSel(); paint(); };
   document.getElementById('mValor').oninput = ()=>{ totalManual = false; recalc(); };
   document.getElementById('mAmount').oninput = ()=>{ totalManual = true; };
   document.getElementById('mAll').onclick = ()=>{ Object.keys(sel).forEach(k=>delete sel[k]); livres().forEach(x=>sel[x.key]=true); totalManual = false; paint(); };
-  document.getElementById('mTri').onclick = ()=>{ Object.keys(sel).forEach(k=>delete sel[k]); livres().slice(0,3).forEach(x=>sel[x.key]=true); totalManual = false; paint(); };
   document.getElementById('mClr').onclick = ()=>{ Object.keys(sel).forEach(k=>delete sel[k]); totalManual = false; paint(); };
+  if(inicioDe()) document.getElementById('mIniRow').style.display = 'block';
   paint();
   document.getElementById('mCancel').onclick = closeSheet;
   document.getElementById('mSave').onclick = async ()=>{
