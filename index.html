@@ -3393,7 +3393,7 @@ function renderMensalidades(subhead, wrap, fab){
         <div class="card-row">
           <div class="card-body">
             <div class="card-title">${escapeHtml(player ? player.name : '(jogador removido)')}</div>
-            <div class="card-sub">${formatDatePT(m.date)} · ${Number(m.amount).toFixed(2)} €${m.month ? ' · ' + MESES_ABR[parseInt(m.month.slice(5,7),10)-1] : ''}</div>
+            <div class="card-sub">${(()=>{ const k = String(m.month || String(m.date||'').slice(0,7)); return 'Mensalidade ' + (MESES_ABR[parseInt(k.slice(5,7),10)-1]||'') + '/' + k.slice(2,4); })()} · ${Number(m.amount).toFixed(2)} €</div>
           </div>
           <button class="icon-btn del" data-id="${m.id}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
