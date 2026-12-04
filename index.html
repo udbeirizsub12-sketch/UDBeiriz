@@ -4063,7 +4063,7 @@ async function afterConvShared(c){
    MENU 5 — DEFINIÇÕES
    =================================================================== */
 let defSec = 'conta';
-const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['avisos','🎂 Aniversários'],['copias','💾 Cópias']];
+const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['avisos','🎂 Aniversários'],['copias','💾 Cópias']];
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
@@ -4079,6 +4079,7 @@ function renderDefinicoes(wrap){
       <button class="btn btn-primary" id="defSave" style="margin-top:16px;">GRAVAR</button>
     </div>
     <div class="card" id="epocaCard" data-sec="epoca"></div>
+    <div class="card" id="epocaEditCard" data-sec="epocaedit"></div>
     <div class="card" id="teamCard" data-sec="acessos"></div>
     <div class="card" id="bdayCard" data-sec="avisos"></div>
     <div class="card" id="backupCard" data-sec="copias"></div>
@@ -4191,7 +4192,7 @@ function epocasLista(){
   return out;
 }
 /* ===== Nova época · Editar época ===== */
-let epocaView = 'nova', epocaEditing = null;
+let epocaEditing = null;
 function epocasConhecidas(){
   const st = userData.settings || {}, set = {};
   [getEpoca()].concat(st.epocasCriadas||[], Object.keys(st.epocaPastas||{}), getCompeticoes().map(c=>c.season),
@@ -4219,15 +4220,15 @@ function confirmBox(titulo, texto, okLabel, perigo){
 }
 function paintEpocaCard(){
   const box = document.getElementById('epocaCard'); if(!box) return;
-  const tab = (v,t)=>`<button type="button" class="ghost-btn" data-ev="${v}" style="flex:1;padding:8px 4px;font-size:12px;${epocaView===v?'border-color:#ffd400;color:#ffd400;font-weight:800;':''}">${t}</button>`;
-  box.innerHTML = `<div class="card-title">📅 Época <span style="font-size:11px;font-weight:600;opacity:.6;">· versão 04/12</span></div>
+  box.innerHTML = `<div class="card-title">📅 Nova época <span style="font-size:11px;font-weight:600;opacity:.6;">· versão 04/12</span></div>
     <div class="card-sub">Época atual: <b>${escapeHtml(getEpoca())}</b> · ${escapeHtml(escalaoAtual())}</div>
-    <div style="display:flex;gap:6px;margin:10px 0 4px;">${tab('nova','➕ Nova época')}${tab('editar','✏️ Editar época')}</div>
     <div id="epBody"></div>`;
-  box.querySelectorAll('[data-ev]').forEach(b=> b.onclick = ()=>{ epocaView = b.dataset.ev; paintEpocaCard(); });
-  const body = box.querySelector('#epBody');
-  if(epocaView==='editar') paintEpocaEditar(body);
-  else paintEpocaNova(body);
+  paintEpocaNova(box.querySelector('#epBody'));
+  const eb = document.getElementById('epocaEditCard');
+  if(eb){
+    eb.innerHTML = `<div class="card-title">✏️ Editar época</div><div id="epBodyEdit"></div>`;
+    paintEpocaEditar(eb.querySelector('#epBodyEdit'));
+  }
 }
 function escOptsHtml(sel){
   const cur = escalaoAtual();
