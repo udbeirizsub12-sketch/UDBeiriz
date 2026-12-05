@@ -4185,7 +4185,7 @@ async function afterConvShared(c){
    =================================================================== */
 let defSec = 'conta';
 let goDefSec = ()=>{};
-const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['avisos','🎂 Aniversários'],['copias','💾 Cópias']];
+const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['avisos','🎂 Aniversários'],['copias','💾 Cópias']];
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
@@ -4203,12 +4203,14 @@ function renderDefinicoes(wrap){
     <div class="card" id="epocaCard" data-sec="epoca"></div>
     <div class="card" id="epocaEditCard" data-sec="epocaedit"></div>
     <div class="card" id="atletasCard" data-sec="atletas"></div>
+    <div class="card" id="advCard" data-sec="adversarios"></div>
+    <div class="card" id="compCard" data-sec="competicoes"></div>
     <div class="card" id="teamCard" data-sec="acessos"></div>
     <div class="card" id="bdayCard" data-sec="avisos"></div>
     <div class="card" id="backupCard" data-sec="copias"></div>
     </div>
     <nav class="def-nav" id="defNav">
-      ${DEF_SECS.map(x=>`<button type="button" data-s="${x[0]}"${(x[0]==='epocaedit'||x[0]==='atletas')?' class="sub"':''}>${x[1]}</button>`).join('')}
+      ${DEF_SECS.map(x=>`<button type="button" data-s="${x[0]}"${(x[0]==='epocaedit'||x[0]==='atletas'||x[0]==='adversarios'||x[0]==='competicoes')?' class="sub"':''}>${x[1]}</button>`).join('')}
     </nav></div>
   `;
   const showSec = ()=>{
@@ -4263,6 +4265,7 @@ async function saveEpoca(novaEp, novoEsc, transfer){
 let renovTab = 'plantel';
 function renovAtiva(){ return (userData.settings||{}).renovacao || null; }
 function paintNovoPlantelPage(box){
+  renovTab = 'plantel';
   const R = renovAtiva();
   const todos = userData.players.concat(getArquivo());
   const lista = R.ids.map(id=>todos.find(p=>p.id===id)).filter(Boolean).sort((a,b)=>(Number(a.number)||999)-(Number(b.number)||999) || String(a.name).localeCompare(String(b.name),'pt'));
@@ -4287,7 +4290,7 @@ function paintNovoPlantelPage(box){
   }
   box.innerHTML = `<div class="card-title">📅 Época ${escapeHtml(R.ep)} · ${escapeHtml(R.esc)}</div>
     <div class="card-sub">Época criada. Prepara agora a nova época.</div>
-    <div style="display:flex;gap:6px;margin:10px 0 2px;">${tab('plantel','👥 Novo Plantel')}${tab('adv','🛡️ Adversários')}${tab('comp','🏆 Competições')}</div>
+    <div class="field-label" style="margin-top:12px;">👥 Novo Plantel</div>
     ${body}
     <button class="btn btn-primary" id="rnDone" style="margin-top:14px;">CONCLUIR</button>`;
   box.querySelectorAll('[data-rt]').forEach(b=> b.onclick = ()=>{ renovTab = b.dataset.rt; paintEpocaCard(); });
@@ -4311,7 +4314,8 @@ function paintNovoPlantelPage(box){
   box.querySelectorAll('[data-comp]').forEach(b=> b.onclick = ()=>{ const c = getCompeticoes().find(x=>x.id===b.dataset.comp); if(c) getCompeticoes().push({id:uid(), name:c.name, kind:c.kind, season:R.ep}); guardar(); });
   box.querySelector('#rnDone').onclick = async ()=>{
     const por = lista.length-nSim-nNao;
-    if(por>0 && !await confirmBox('Concluir?', `Ainda há <b>${por}</b> atletas por decidir. Ficam fora do plantel (no arquivo) e podes trazê-los depois. Concluir mesmo assim?`, 'Concluir')) return;
+    const aviso = por>0 ? `<br><br>⚠️ Ainda há <b>${por}</b> atletas por decidir. Ficam fora do plantel (no arquivo) e podes trazê-los depois.` : '';
+    if(!await confirmBox('✅ Concluir a nova época?', `Época <b>${escapeHtml(R.ep)}</b> · ${escapeHtml(R.esc)}<br>Renovam: <b>${nSim}</b> · Não renovam: <b>${nNao}</b>${aviso}<br><br>Confirmas?`, 'Sim, concluir')) return;
     delete userData.settings.renovacao;
     await guardar();
     goDefSec('epoca');
@@ -4362,6 +4366,10 @@ function paintEpocaCard(){
     eb.innerHTML = `<div class="card-title">✏️ Editar época</div><div id="epBodyEdit"></div>`;
     paintEpocaEditar(eb.querySelector('#epBodyEdit'));
   }
+  const adv = document.getElementById('advCard');
+  if(adv){ adv.innerHTML = `<div class="card-title">🛡️ Equipas adversárias</div><div id="epBodyAdv"></div>`; paintAdversarios(adv.querySelector('#epBodyAdv')); }
+  const cmp = document.getElementById('compCard');
+  if(cmp){ cmp.innerHTML = `<div class="card-title">🏆 Competições</div><div id="epBodyCmp"></div>`; paintCompeticoes(cmp.querySelector('#epBodyCmp')); }
   const ab = document.getElementById('atletasCard');
   if(ab){
     if(renovAtiva()) paintNovoPlantelPage(ab);
@@ -4389,12 +4397,13 @@ function paintEpocaNova(body){
     saveEpoca(novaEp, novoEsc, mudou ? {novoPlantel:true} : null).then(ok=>{ if(document.getElementById('epocaCard')){ paintEpocaCard(); if(ok && mudou) goDefSec('atletas'); } });
   };
 }
+function epSelectHtml(id, ep){
+  return `<div class="field-label">Época</div><select id="${id}">${epocasConhecidas().map(e=>`<option value="${e}" ${e===ep?'selected':''}>${e}${e===getEpoca()?' (ativa)':''}</option>`).join('')}</select>`;
+}
 function paintEpocaEditar(body){
   const lista = epocasConhecidas();
   if(!epocaEditing || !lista.includes(epocaEditing)) epocaEditing = getEpoca();
   const ep = epocaEditing;
-  const comps = getCompeticoes().filter(c=>!c.season || c.season===ep);
-  const advs = adversariosNomes(ep);
   const pf = ((userData.settings||{}).epocaPastas||{})[ep];
   body.innerHTML = `
     <div class="field-label">Época a editar</div>
@@ -4403,21 +4412,7 @@ function paintEpocaEditar(body){
     <select id="edEsc">${escOptsHtml(escalaoAtual())}</select>
     <button class="btn btn-primary" id="edSave" style="margin-top:12px;">GUARDAR EDIÇÃO</button>
     <div class="card-sub" style="margin-top:12px;">📁 Pasta da época ${escapeHtml(ep)}: ${pf ? `<a href="${escapeHtml(pf.folderUrl)}" target="_blank" rel="noopener">abrir pasta</a> · <a href="${escapeHtml(pf.sheetUrl)}" target="_blank" rel="noopener">abrir Mensalidades</a> · GitHub: ${pf.github==='ok'?'✅':escapeHtml(pf.github||'—')}` : 'ainda não criada.'}</div>
-    <button class="ghost-btn" id="epPasta" style="margin-top:8px;">📁 ${pf?'Atualizar':'Criar'} pasta da época</button>
-
-    <div class="field-label" style="margin-top:20px;">Competições da época ${escapeHtml(ep)}</div>
-    <div id="epCompList">${comps.length ? comps.map(c=>`<div class="ep-row"><span class="ep-logo">${(COMP_KINDS[c.kind]||COMP_KINDS.campeonato).ico}</span><div class="ep-n">${escapeHtml(c.name)}<div class="ep-k">${(COMP_KINDS[c.kind]||COMP_KINDS.campeonato).nome}</div></div><button class="ep-x" data-delcomp="${c.id}" aria-label="Eliminar">✕</button></div>`).join('') : '<div class="card-sub">Ainda não há competições.</div>'}</div>
-    <input type="text" id="epCName" placeholder="Ex.: Liga Póvoa de Infantis (S13) da AFP" style="margin-top:8px;">
-    <select id="epCKind" style="margin-top:8px;">${compKindOptions('campeonato')}</select>
-    <button class="ghost-btn" id="epCAdd" style="margin-top:8px;">+ Adicionar competição</button>
-
-    <div class="field-label" style="margin-top:20px;">Equipas adversárias</div>
-    <div id="epOppList">${advs.length ? advs.map((n,i)=>{ const lg = getOppLogo(n); return `<div class="ep-row"><button type="button" class="ep-logo" data-logo="${i}" style="border:0;cursor:pointer;color:inherit;">${lg ? `<img src="${lg}" alt="">` : '🛡️'}</button><div class="ep-n">${escapeHtml(n)}</div><button class="ep-x" data-deladv="${i}" aria-label="Remover">✕</button></div>`; }).join('') : '<div class="card-sub">Ainda não há adversários. Os dos jogos aparecem aqui automaticamente.</div>'}</div>
-    <div class="card-sub" style="margin-top:6px;">Toca no escudo para escolher o logo.</div>
-    <input type="text" id="epONome" placeholder="Nome da equipa adversária" style="margin-top:8px;">
-    <button class="ghost-btn" id="epOAdd" style="margin-top:8px;">+ Adicionar adversário</button>
-    <input type="file" id="epOFile" accept="image/*" style="display:none;">`;
-
+    <button class="ghost-btn" id="epPasta" style="margin-top:8px;">📁 ${pf?'Atualizar':'Criar'} pasta da época</button>`;
   document.getElementById('edSel').onchange = e=>{ epocaEditing = e.target.value; paintEpocaCard(); };
   document.getElementById('edSave').onclick = async ()=>{
     const novoEsc = document.getElementById('edEsc').value;
@@ -4436,28 +4431,40 @@ function paintEpocaEditar(body){
     showToast(r && r.ok ? 'Pasta da época atualizada' : 'Não foi possível (atualiza o código do servidor)', !(r&&r.ok));
     paintEpocaCard();
   };
-  document.getElementById('epCAdd').onclick = async ()=>{
-    const name = document.getElementById('epCName').value.trim();
-    if(!name){ showToast('Escreve o nome da competição', true); return; }
-    getCompeticoes().push({id:uid(), name, kind:document.getElementById('epCKind').value, season:ep});
-    try{ await saveUserData(); showToast('Competição guardada'); }catch(e){ showToast('Falha ao guardar', true); }
-    paintEpocaCard();
-  };
-  box_del(body, advs, ep);
 }
-function box_del(body, advs, ep){
-  body.querySelectorAll('[data-delcomp]').forEach(b=> b.onclick = async ()=>{
-    const c = getCompeticoes().find(x=>x.id===b.dataset.delcomp);
-    if(!await confirmBox('Eliminar competição?', 'Confirmas eliminar <b>' + escapeHtml(c?c.name:'') + '</b> da época ' + escapeHtml(ep) + '?', 'Sim, eliminar', true)) return;
-    userData.settings.competicoes = getCompeticoes().filter(x=>x.id!==b.dataset.delcomp);
-    try{ await saveUserData(); }catch(e){ showToast('Falha ao guardar', true); }
-    paintEpocaCard();
-  });
+/* ---- Definições › Equipas adversárias (com logo) ---- */
+function paintAdversarios(body){
+  const lista = epocasConhecidas();
+  if(!epocaEditing || !lista.includes(epocaEditing)) epocaEditing = getEpoca();
+  const ep = epocaEditing, advs = adversariosNomes(ep);
+  let novoLogo = null;
+  body.innerHTML = `
+    <div class="card-sub">Equipas contra quem jogas. O logo aparece nos jogos, calendário e cartazes.</div>
+    ${epSelectHtml('adEp', ep)}
+    <div class="field-label" style="margin-top:14px;">Equipas da época ${escapeHtml(ep)}</div>
+    <div id="epOppList">${advs.length ? advs.map((n,i)=>{ const lg = getOppLogo(n); return `<div class="ep-row"><button type="button" class="ep-logo" data-logo="${i}" aria-label="Alterar logo" style="border:0;cursor:pointer;color:inherit;">${lg ? `<img src="${lg}" alt="">` : '🛡️'}</button><div class="ep-n">${escapeHtml(n)}<div class="ep-k">${lg?'Toca no logo para trocar':'Sem logo · toca no escudo para carregar'}</div></div><button class="ep-x" data-deladv="${i}" aria-label="Remover">✕</button></div>`; }).join('') : '<div class="card-sub">Ainda não há adversários. Os dos jogos aparecem aqui automaticamente.</div>'}</div>
+    <div class="field-label" style="margin-top:18px;">Nova equipa adversária</div>
+    <input type="text" id="epONome" placeholder="Nome da equipa adversária">
+    <div style="display:flex;align-items:center;gap:10px;margin-top:8px;">
+      <button type="button" class="ghost-btn" id="epOLogoBtn" style="flex:1;">📷 Carregar logo</button>
+      <span class="ep-logo" id="epOPrev" style="width:44px;height:44px;flex:none;">🛡️</span>
+    </div>
+    <button class="btn btn-primary" id="epOAdd" style="margin-top:10px;">+ Adicionar equipa</button>
+    <input type="file" id="epOFile" accept="image/*" style="display:none;">
+    <input type="file" id="epOFileNew" accept="image/*" style="display:none;">`;
+  document.getElementById('adEp').onchange = e=>{ epocaEditing = e.target.value; paintEpocaCard(); };
+  const prev = document.getElementById('epOPrev');
+  document.getElementById('epOLogoBtn').onclick = ()=> document.getElementById('epOFileNew').click();
+  document.getElementById('epOFileNew').onchange = async e=>{
+    const f = e.target.files && e.target.files[0]; if(!f) return;
+    try{ novoLogo = await imageFileToLogo(f); prev.innerHTML = `<img src="${novoLogo}" alt="">`; }catch(err){ showToast('Não consegui ler essa imagem', true); }
+  };
   document.getElementById('epOAdd').onclick = async ()=>{
     const n = document.getElementById('epONome').value.trim();
     if(!n){ showToast('Escreve o nome da equipa', true); return; }
     addAdversario(n, ep);
-    try{ await saveUserData(); }catch(e){ showToast('Falha ao guardar', true); }
+    if(novoLogo) setOppLogo(n, novoLogo);
+    try{ await saveUserData(); showToast('Equipa guardada'); }catch(e){ showToast('Falha ao guardar', true); }
     paintEpocaCard();
   };
   body.querySelectorAll('[data-deladv]').forEach(b=> b.onclick = async ()=>{
@@ -4477,6 +4484,37 @@ function box_del(body, advs, ep){
     catch(e){ showToast('Não consegui ler essa imagem', true); }
     paintEpocaCard();
   };
+}
+/* ---- Definições › Competições da época ---- */
+function paintCompeticoes(body){
+  const lista = epocasConhecidas();
+  if(!epocaEditing || !lista.includes(epocaEditing)) epocaEditing = getEpoca();
+  const ep = epocaEditing;
+  const comps = getCompeticoes().filter(c=>!c.season || c.season===ep);
+  body.innerHTML = `
+    <div class="card-sub">As competições em que a equipa joga nesta época. É daqui que o Plano de Jogo e os Jogos escolhem a competição.</div>
+    ${epSelectHtml('cpEp', ep)}
+    <div class="field-label" style="margin-top:14px;">Competições da época ${escapeHtml(ep)}</div>
+    <div id="epCompList">${comps.length ? comps.map(c=>`<div class="ep-row"><span class="ep-logo">${(COMP_KINDS[c.kind]||COMP_KINDS.campeonato).ico}</span><div class="ep-n">${escapeHtml(c.name)}<div class="ep-k">${(COMP_KINDS[c.kind]||COMP_KINDS.campeonato).nome}</div></div><button class="ep-x" data-delcomp="${c.id}" aria-label="Eliminar">✕</button></div>`).join('') : '<div class="card-sub">Ainda não há competições.</div>'}</div>
+    <div class="field-label" style="margin-top:18px;">Nova competição</div>
+    <input type="text" id="epCName" placeholder="Ex.: Liga Póvoa Sub13 - Fut 9">
+    <select id="epCKind" style="margin-top:8px;">${compKindOptions('campeonato')}</select>
+    <button class="btn btn-primary" id="epCAdd" style="margin-top:10px;">+ Adicionar competição</button>`;
+  document.getElementById('cpEp').onchange = e=>{ epocaEditing = e.target.value; paintEpocaCard(); };
+  document.getElementById('epCAdd').onclick = async ()=>{
+    const name = document.getElementById('epCName').value.trim();
+    if(!name){ showToast('Escreve o nome da competição', true); return; }
+    getCompeticoes().push({id:uid(), name, kind:document.getElementById('epCKind').value, season:ep});
+    try{ await saveUserData(); showToast('Competição guardada'); }catch(e){ showToast('Falha ao guardar', true); }
+    paintEpocaCard();
+  };
+  body.querySelectorAll('[data-delcomp]').forEach(b=> b.onclick = async ()=>{
+    const c = getCompeticoes().find(x=>x.id===b.dataset.delcomp);
+    if(!await confirmBox('Eliminar competição?', 'Confirmas eliminar <b>' + escapeHtml(c?c.name:'') + '</b> da época ' + escapeHtml(ep) + '?', 'Sim, eliminar', true)) return;
+    userData.settings.competicoes = getCompeticoes().filter(x=>x.id!==b.dataset.delcomp);
+    try{ await saveUserData(); }catch(e){ showToast('Falha ao guardar', true); }
+    paintEpocaCard();
+  });
 }
 
 /* cartão "Acessos da equipa": a conta principal cria e gere os acessos dos outros diretores */
@@ -4516,6 +4554,30 @@ async function paintTeamCard(){
   });
 }
 
+const APP_URL = 'https://udbeirizsub12-sketch.github.io/UDBeiriz/';
+function acessoMensagem(user, pass){
+  return `Olá! Já pode instalar no telemóvel a aplicação UDB Beiriz Gestão (${currentUser.escalao}), com o plantel, treinos, jogos e mensalidades da equipa.\n\n${APP_URL}\n\nOs seus dados de acesso:\nUtilizador: ${user}\nPalavra-passe: ${pass}\n\nAbra o link e toque em "Instalar aplicação", no topo da página. No iPhone, abra o link no Safari e siga os passos que aparecem. No Android, se o botão não aparecer, use o menu do Chrome (os três pontos) e escolha "Instalar aplicação" ou "Adicionar ao ecrã principal".`;
+}
+function openEnviarAcessoSheet(user, pass){
+  const msg = acessoMensagem(user, pass);
+  openSheetRaw(`
+    <h2>📲 Enviar acesso</h2>
+    <div class="card-sub" style="line-height:1.5;margin-bottom:8px;">O email pode ir parar ao <b>spam</b>. Para chegar de certeza, envia também esta mensagem por WhatsApp ou SMS:</div>
+    <textarea id="acMsg" rows="9" style="width:100%;font-size:13px;line-height:1.4;">${escapeHtml(msg)}</textarea>
+    <div class="stack" style="margin-top:10px;">
+      <button type="button" class="btn btn-primary" id="acWa">💬 Enviar por WhatsApp</button>
+      <button type="button" class="btn btn-secondary" id="acShare">📤 Partilhar…</button>
+      <button type="button" class="btn btn-secondary" id="acCopy">📋 Copiar mensagem</button>
+      <button type="button" class="btn btn-ghost" id="acClose">Fechar</button>
+    </div>
+    <div class="card-sub" style="margin-top:10px;line-height:1.5;">Dica: pede à pessoa para abrir a pasta <b>Spam</b> do email, abrir a mensagem da União Desportiva Beiriz e tocar em <b>"Não é spam"</b>. Assim os próximos emails chegam à caixa de entrada.</div>
+  `);
+  const txt = ()=> document.getElementById('acMsg').value;
+  document.getElementById('acWa').onclick = ()=> window.open('https://wa.me/?text=' + encodeURIComponent(txt()), '_blank');
+  document.getElementById('acShare').onclick = async ()=>{ try{ if(navigator.share) await navigator.share({text: txt()}); else showToast('Este aparelho não tem partilha — usa Copiar', true); }catch(e){} };
+  document.getElementById('acCopy').onclick = async ()=>{ try{ await navigator.clipboard.writeText(txt()); showToast('Mensagem copiada'); }catch(e){ document.getElementById('acMsg').select(); showToast('Seleciona e copia o texto'); } };
+  document.getElementById('acClose').onclick = closeSheet;
+}
 function openMemberSheet(member){
   const eye = '<button type="button" class="pw-eye" aria-label="Mostrar palavra-passe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>';
   openSheetRaw(`
@@ -4531,7 +4593,7 @@ function openMemberSheet(member){
       <button class="btn-cancel" id="mbCancel">Cancelar</button>
       <button class="btn-save" id="mbSave">Guardar</button>
     </div>
-    ${member ? '<div class="stack" style="margin-top:12px;"><button type="button" class="btn btn-danger" id="mbRemove">Remover este acesso</button></div>' : ''}
+    ${member ? '<div class="stack" style="margin-top:12px;"><button type="button" class="btn btn-secondary" id="mbSend">📲 Enviar acesso (WhatsApp / SMS)</button><button type="button" class="btn btn-danger" id="mbRemove">Remover este acesso</button></div>' : ''}
   `);
   document.getElementById('mbCancel').onclick = closeSheet;
   document.getElementById('mbSave').onclick = async ()=>{
@@ -4552,8 +4614,10 @@ function openMemberSheet(member){
     closeSheet();
     showToast(r.emailSent ? (member ? 'Acesso atualizado — email enviado' : 'Acesso criado — email enviado') : (member ? 'Acesso atualizado' : 'Acesso criado (não foi possível enviar o email)'), !r.emailSent);
     paintTeamCard();
+    if(!member) openEnviarAcessoSheet(m.username, m.password);
   };
   if(member){
+    document.getElementById('mbSend').onclick = ()=> openEnviarAcessoSheet(document.getElementById('mbUser').value.trim(), document.getElementById('mbPass').value);
     document.getElementById('mbRemove').onclick = ()=>{
       openSheetRaw(`
         <h2>Remover acesso?</h2>
