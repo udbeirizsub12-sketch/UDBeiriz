@@ -346,6 +346,11 @@ input[type=time]:focus{outline:none;border-color:var(--gold);}
 </style>
 </head>
 <body>
+<div id="installBar" style="display:none;align-items:center;justify-content:center;gap:10px;background:#ffd400;color:#0a1f2b;padding:9px 12px;font-weight:800;font-size:14px;position:relative;z-index:50;">
+  <button type="button" id="installBtn" style="background:#0a1f2b;color:#ffd400;border:0;border-radius:999px;padding:8px 16px;font-weight:800;font-size:14px;cursor:pointer;font-family:inherit;">📲 Instalar aplicação</button>
+  <span style="font-weight:600;font-size:12.5px;">no telemóvel, sem loja de aplicações</span>
+  <button type="button" id="installX" aria-label="Fechar" style="background:transparent;border:0;color:#0a1f2b;font-size:18px;cursor:pointer;margin-left:auto;">✕</button>
+</div>
 
 <!-- ============ SCREEN: LOGIN ============ -->
 <div class="screen active" id="screenLogin">
@@ -932,7 +937,7 @@ function renderInicio(wrap){
 }
 
 function toTop(){ if(document.scrollingElement) document.scrollingElement.scrollTop = 0; }
-function goTo(name){ currentTab = name; if(name==='jogos') jogosView = 'lista'; if(name==='comunicacao') comView = 'menu'; if(name==='relatorios') relView = 'menu'; render(); toTop(); }
+function goTo(name){ currentTab = name; if(name==='plantel') plantelView = 'lista'; if(name==='jogos') jogosView = 'lista'; if(name==='comunicacao') comView = 'menu'; if(name==='relatorios') relView = 'menu'; render(); toTop(); }
 function goHome(){ currentTab = 'inicio'; render(); toTop(); }
 
 /* barra com o botão grande "← Menu", visível dentro de cada secção */
@@ -2172,14 +2177,51 @@ function openPJEditor(id){
    MENU 1 — GESTÃO PLANTEL
    =================================================================== */
 function equipAltOn(){ return !!(userData.settings && userData.settings.equipAlt); }
+let plantelView = 'lista';
+function showUndo(msg, onUndo){
+  const old = document.getElementById('undoBar'); if(old) old.remove();
+  const d = document.createElement('div'); d.id = 'undoBar';
+  d.style.cssText = 'position:fixed;left:50%;bottom:100px;transform:translateX(-50%);z-index:9999;background:#0f2a3a;border:1px solid #ffd400;color:#fff;border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:14px;box-shadow:0 8px 30px rgba(0,0,0,.5);font-size:14px;max-width:92vw;';
+  d.innerHTML = `<span>${msg}</span><button type="button" style="background:#ffd400;color:#0a1f2b;border:0;border-radius:10px;padding:8px 14px;font-weight:800;cursor:pointer;">Desfazer</button>`;
+  document.body.appendChild(d);
+  const t = setTimeout(()=>d.remove(), 9000);
+  d.querySelector('button').onclick = ()=>{ clearTimeout(t); d.remove(); onUndo(); };
+}
+function renderArquivoPlantel(subhead, wrap, fab){
+  fab.style.display = 'none';
+  subhead.innerHTML = `<div class="ghost-btn" id="btnVoltarPlantel">← Voltar ao plantel</div>`;
+  document.getElementById('btnVoltarPlantel').onclick = ()=>{ plantelView = 'lista'; render(); };
+  const arq = getArquivo().slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt'));
+  wrap.innerHTML = `<div class="card-sub" style="margin:4px 0 10px;">🗄️ Atletas arquivados: não estão no plantel, mas os jogos, presenças e golos deles continuam guardados.</div>` +
+    (arq.length ? `<div class="list">${arq.map(p=>`<div class="card"><div class="card-row"><div class="card-body"><div class="card-title">${escapeHtml(p.name)}</div><div class="card-sub">${p.number!=null&&String(p.number).trim()!==''?'Camisola '+escapeHtml(String(p.number)):'Sem número'}</div></div>
+      <button class="ghost-btn" data-rest="${p.id}" style="padding:8px 12px;">↩️ Restaurar</button>
+      <button class="icon-btn" data-purge="${p.id}" aria-label="Apagar para sempre" style="margin-left:6px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button></div></div>`).join('')}</div>` : '<div class="empty-state"><div class="big">🗄️</div><p>Não há atletas arquivados.</p></div>');
+  wrap.querySelectorAll('[data-rest]').forEach(b=> b.onclick = async ()=>{
+    const p = getArquivo().find(x=>x.id===b.dataset.rest); if(!p) return;
+    userData.settings.arquivoAtletas = getArquivo().filter(x=>x.id!==p.id);
+    if(!userData.players.some(x=>x.id===p.id)) userData.players.push(p);
+    render();
+    try{ await saveUserData(); showToast(p.name + ' voltou ao plantel'); }catch(e){ showToast('Falha ao guardar', true); }
+  });
+  wrap.querySelectorAll('[data-purge]').forEach(b=> b.onclick = async ()=>{
+    const p = getArquivo().find(x=>x.id===b.dataset.purge); if(!p) return;
+    if(!await confirmBox('Apagar para sempre?', 'Vais apagar <b>' + escapeHtml(p.name) + '</b> definitivamente. Isto não se pode desfazer.', 'Sim, apagar', true)) return;
+    userData.settings.arquivoAtletas = getArquivo().filter(x=>x.id!==p.id);
+    render();
+    try{ await saveUserData(); showToast(p.name + ' apagado'); }catch(e){ showToast('Falha ao guardar', true); }
+  });
+}
 function renderPlantel(subhead, wrap, fab){
+  if(plantelView==='arquivo'){ renderArquivoPlantel(subhead, wrap, fab); return; }
   subhead.innerHTML = `
     <div class="ghost-btn" id="btnPlantelPdf">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
       Partilhar lista (PDF)
     </div>
     <div class="ghost-btn ${equipAltOn()?'alt-on':''}" id="btnEquipAlt" style="margin-left:8px;">👕 Equipamento alternativo ${equipAltOn()?'✓':''}</div>
+    <div class="ghost-btn" id="btnArquivo" style="margin-left:8px;">🗄️ Atletas arquivados (${getArquivo().length})</div>
   `;
+  document.getElementById('btnArquivo').onclick = ()=>{ plantelView = 'arquivo'; render(); };
   document.getElementById('btnPlantelPdf').onclick = openPlantelShareSheet;
   document.getElementById('btnEquipAlt').onclick = async ()=>{
     if(!userData.settings) userData.settings = {};
@@ -2232,10 +2274,18 @@ function renderPlantel(subhead, wrap, fab){
     });
     wrap.querySelectorAll('.icon-btn.del').forEach(el=>{
       el.onclick = async ()=>{
-        const p = findPlayerBy(x=>x.id===el.dataset.id);
-        userData.players = userData.players.filter(x=>x.id!==el.dataset.id);
+        const p = userData.players.find(x=>x.id===el.dataset.id); if(!p) return;
+        if(!await confirmBox('Remover do plantel?', 'Vais remover <b>' + escapeHtml(p.name) + '</b> do plantel. Fica guardado em <b>Atletas arquivados</b> e podes restaurá-lo quando quiseres.', 'Sim, remover', true)) return;
+        userData.players = userData.players.filter(x=>x.id!==p.id);
+        if(!getArquivo().some(x=>x.id===p.id)) getArquivo().push(p);
         render();
-        try{ await saveUserData(); showToast(`${p.name} removido`); }catch(e){ showToast('Falha ao guardar', true); }
+        try{ await saveUserData(); }catch(e){ showToast('Falha ao guardar', true); }
+        showUndo(escapeHtml(p.name) + ' removido do plantel', async ()=>{
+          userData.settings.arquivoAtletas = getArquivo().filter(x=>x.id!==p.id);
+          if(!userData.players.some(x=>x.id===p.id)) userData.players.push(p);
+          render();
+          try{ await saveUserData(); showToast(p.name + ' voltou ao plantel'); }catch(e){ showToast('Falha ao guardar', true); }
+        });
       };
     });
   }
@@ -4742,6 +4792,35 @@ document.addEventListener('visibilitychange', async ()=>{
 });
 
 autoLoginIfRemembered();
+
+/* ===== Instalar aplicação (PWA) ===== */
+(function(){
+  const bar = document.getElementById('installBar'); if(!bar) return;
+  const standalone = ()=> (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  const ua = navigator.userAgent || '';
+  const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let deferred = null;
+  const dismissed = ()=>{ try{ return Date.now() - Number(localStorage.getItem('udbInstallX')||0) < 7*86400000; }catch(e){ return false; } };
+  const show = ()=>{ if(!standalone() && !dismissed()) bar.style.display = 'flex'; };
+  const hide = ()=>{ bar.style.display = 'none'; };
+  const info = (titulo, html)=>{
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:20px;';
+    d.innerHTML = `<div style="background:#0f2a3a;border:1px solid rgba(255,255,255,.18);border-radius:16px;max-width:380px;width:100%;padding:20px;color:#fff;"><div style="font-weight:800;font-size:17px;margin-bottom:10px;">${titulo}</div><div style="font-size:14px;line-height:1.6;">${html}</div><button type="button" class="btn btn-primary" style="margin-top:16px;width:100%;">Percebi</button></div>`;
+    document.body.appendChild(d);
+    d.querySelector('button').onclick = ()=>d.remove();
+  };
+  window.addEventListener('beforeinstallprompt', e=>{ e.preventDefault(); deferred = e; show(); });
+  window.addEventListener('appinstalled', ()=>{ deferred = null; hide(); });
+  document.getElementById('installX').onclick = ()=>{ try{ localStorage.setItem('udbInstallX', String(Date.now())); }catch(e){} hide(); };
+  document.getElementById('installBtn').onclick = async ()=>{
+    if(deferred){ deferred.prompt(); try{ await deferred.userChoice; }catch(e){} deferred = null; hide(); return; }
+    if(isIOS) info('📲 Instalar no iPhone / iPad', '1. Abre esta página no <b>Safari</b>.<br>2. Toca no botão <b>Partilhar</b> (o quadrado com a seta para cima).<br>3. Escolhe <b>Adicionar ao ecrã principal</b>.<br>4. Toca em <b>Adicionar</b>.');
+    else info('📲 Instalar no Android', '1. Toca nos <b>três pontos ⋮</b> do Chrome, no canto de cima.<br>2. Escolhe <b>Instalar aplicação</b> ou <b>Adicionar ao ecrã principal</b>.<br>3. Confirma.<br><br>No computador, usa o ícone de instalar na barra de endereço do Chrome.');
+  };
+  /* iOS e navegadores sem o evento: mostra o botão (abre as instruções) */
+  setTimeout(()=>{ if(!deferred && !standalone()) show(); }, 1500);
+})();
 
 if('serviceWorker' in navigator){
   window.addEventListener('load', ()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
