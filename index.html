@@ -2222,9 +2222,19 @@ function renderArquivoPlantel(subhead, wrap, fab){
   document.getElementById('btnVoltarPlantel').onclick = ()=>{ plantelView = 'lista'; render(); };
   const arq = getArquivo().slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt'));
   wrap.innerHTML = `<div class="card-sub" style="margin:4px 0 10px;">🗄️ Atletas arquivados: não estão no plantel, mas os jogos, presenças e golos deles continuam guardados.</div>` +
+    (arq.length>1 ? `<button type="button" class="btn btn-primary" id="restAll" style="margin-bottom:12px;">↩️ Restaurar todos (${arq.length})</button>` : '') +
     (arq.length ? `<div class="list">${arq.map(p=>`<div class="card"><div class="card-row"><div class="card-body"><div class="card-title">${escapeHtml(p.name)}</div><div class="card-sub">${p.number!=null&&String(p.number).trim()!==''?'Camisola '+escapeHtml(String(p.number)):'Sem número'}</div></div>
       <button class="ghost-btn" data-rest="${p.id}" style="padding:8px 12px;">↩️ Restaurar</button>
       <button class="icon-btn" data-purge="${p.id}" aria-label="Apagar para sempre" style="margin-left:6px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button></div></div>`).join('')}</div>` : '<div class="empty-state"><div class="big">🗄️</div><p>Não há atletas arquivados.</p></div>');
+  const ra = wrap.querySelector('#restAll');
+  if(ra) ra.onclick = async ()=>{
+    if(!await confirmBox('Restaurar todos?', `Os <b>${arq.length}</b> atletas arquivados voltam ao plantel.`, 'Sim, restaurar')) return;
+    arq.forEach(p=>{ if(!userData.players.some(x=>x.id===p.id)) userData.players.push(p); });
+    userData.settings.arquivoAtletas = [];
+    if(userData.settings.renovacao) delete userData.settings.renovacao;
+    plantelView = 'lista'; render();
+    try{ await saveUserData(); showToast('Atletas restaurados'); }catch(e){ showToast('Falha ao guardar', true); }
+  };
   wrap.querySelectorAll('[data-rest]').forEach(b=> b.onclick = async ()=>{
     const p = getArquivo().find(x=>x.id===b.dataset.rest); if(!p) return;
     userData.settings.arquivoAtletas = getArquivo().filter(x=>x.id!==p.id);
@@ -3142,7 +3152,7 @@ function renderJogos(subhead, wrap, fab){
   }else{
     wrap.innerHTML = jogosSwitchHtml() + `<div class="list">${games.map(g=>{
       const called = Object.values(g.calledUp||{}).filter(Boolean).length;
-      const scoreTxt = (g.scoreUs!==''&&g.scoreUs!=null && g.scoreThem!==''&&g.scoreThem!=null) ? `${g.scoreUs} - ${g.scoreThem}` : 'por disputar';
+      const scoreTxt = (g.scoreUs!==''&&g.scoreUs!=null && g.scoreThem!==''&&g.scoreThem!=null) ? `UDB ${g.scoreUs} - ${g.scoreThem} ${g.opponent||''}` : 'por disputar';
       return `
       <div class="card">
         <div class="card-row">
@@ -3279,11 +3289,12 @@ function openGameSheet(gameId){
         </div>`).join('')}
     </div>
     <div class="field-label">Resultado final</div>
-    <div class="score-row">
-      <input type="number" min="0" id="scoreUs" value="${g.scoreUs}" placeholder="0">
-      <span class="score-vs">UDB x Adversário</span>
-      <input type="number" min="0" id="scoreThem" value="${g.scoreThem}" placeholder="0">
+    <div class="score-row" style="align-items:flex-end;">
+      <div style="flex:1;text-align:center;"><div class="card-sub" style="font-weight:700;margin-bottom:4px;">UDB</div><input type="number" min="0" id="scoreUs" value="${g.scoreUs}" placeholder="0"></div>
+      <button type="button" class="ghost-btn" id="scoreSwap" title="Trocar resultado" style="flex:0 0 auto;padding:10px 12px;margin:0 6px 4px;">⇄</button>
+      <div style="flex:1;text-align:center;"><div class="card-sub" style="font-weight:700;margin-bottom:4px;">${escapeHtml(g.opponent||'Adversário')}</div><input type="number" min="0" id="scoreThem" value="${g.scoreThem}" placeholder="0"></div>
     </div>
+    <div class="card-sub" style="margin-top:4px;">A caixa da esquerda é sempre o resultado da UDB. Se estiver ao contrário, toca em ⇄ para trocar.</div>
     <div class="sheet-actions">
       <button class="btn-cancel" id="gClose">Fechar</button>
       <button class="btn-save" id="gFinish">Guardar</button>
@@ -3354,6 +3365,7 @@ function openGameSheet(gameId){
   updateCallCount();
 
   document.getElementById('gClose').onclick = closeSheet;
+  document.getElementById('scoreSwap').onclick = ()=>{ const a = document.getElementById('scoreUs'), b = document.getElementById('scoreThem'); const t = a.value; a.value = b.value; b.value = t; };
   document.getElementById('gFinish').onclick = async ()=>{
     g.scoreUs = document.getElementById('scoreUs').value;
     g.scoreThem = document.getElementById('scoreThem').value;
@@ -3407,7 +3419,7 @@ function buildJogoPDF(g){
   let y = 38;
   doc.setFontSize(10);
   doc.text(`Local: ${g.home ? 'Casa' : 'Fora'}`, 14, y); y+=7;
-  const scoreTxt = (g.scoreUs!==''&&g.scoreThem!=='') ? `${g.scoreUs} - ${g.scoreThem}` : 'não registado';
+  const scoreTxt = (g.scoreUs!==''&&g.scoreThem!=='') ? `UDB ${g.scoreUs} - ${g.scoreThem} ${g.opponent||''}` : 'não registado';
   doc.text(`Resultado final: ${scoreTxt}`, 14, y); y+=10;
 
   doc.setFont(undefined,'bold'); doc.text('Jogador', 14, y); doc.text('Convocado', 100, y); doc.text('Titular', 135, y); doc.text('Golos', 165, y);
