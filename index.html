@@ -3469,9 +3469,10 @@ function mensMapaHtml(){
   <div style="overflow-x:auto;"><table style="border-collapse:separate;border-spacing:2px;width:100%;font-size:12px;"><thead><tr><th style="${th}text-align:left;">Atleta</th>${head}</tr></thead><tbody>${rows}<tr><td style="padding:6px 8px;font-weight:700;">Total pagos</td>${tot.map((n,i)=>`<td style="text-align:center;font-weight:700;${cols[i].m===1?'border-left:6px solid #000;':''}">${n}</td>`).join('')}</tr></tbody></table></div>`;
 }
 function renderMensalidades(subhead, wrap, fab){
+  if(pagSec==='ativ'){ renderAtividades(wrap, fab); return; }
   fab.onclick = openNewMensalidadeSheet;
-  const tabs = `<div style="display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="ghost-btn" style="flex:0 0 auto;padding:10px 18px;background:#ffd400;border-color:#ffd400;color:#0a1f2b;font-weight:800;">💶 Mensalidades</button></div><div style="display:flex;gap:8px;margin-bottom:10px;"><button class="ghost-btn" id="mvL" style="flex:1;${mensView==='lista'?'border-color:var(--gold,#d4a017);font-weight:700;':''}">Registos</button><button class="ghost-btn" id="mvM" style="flex:1;${mensView==='mapa'?'border-color:var(--gold,#d4a017);font-weight:700;':''}">🗓️ Mapa de mensalidades</button></div>`;
-  const wire = ()=>{ wrap.querySelector('#mvL').onclick = ()=>{ mensView='lista'; render(); }; wrap.querySelector('#mvM').onclick = ()=>{ mensView='mapa'; render(); }; };
+  const tabs = `${pagTopTabs()}<div style="display:flex;gap:8px;margin-bottom:10px;"><button class="ghost-btn" id="mvL" style="flex:1;${mensView==='lista'?'border-color:var(--gold,#d4a017);font-weight:700;':''}">Registos</button><button class="ghost-btn" id="mvM" style="flex:1;${mensView==='mapa'?'border-color:var(--gold,#d4a017);font-weight:700;':''}">🗓️ Mapa de mensalidades</button></div>`;
+  const wire = ()=>{ wirePagTabs(wrap); wrap.querySelector('#mvL').onclick = ()=>{ mensView='lista'; render(); }; wrap.querySelector('#mvM').onclick = ()=>{ mensView='mapa'; render(); }; };
   if(mensView==='mapa'){ wrap.innerHTML = tabs + mensMapaHtml(); wire(); return; }
   const items = userData.mensalidades.slice().sort((a,b)=> b.ts-a.ts);
   if(items.length===0){
@@ -3503,6 +3504,205 @@ function renderMensalidades(subhead, wrap, fab){
     });
   }
   fab.onclick = openNewMensalidadeSheet;
+}
+
+/* ===================================================================
+   PAGAMENTOS › ATIVIDADES (jantar de Natal, passeios, etc.)
+   =================================================================== */
+let pagSec = 'mens', ativOpen = null, ativFiltro = 'todos';
+function pagTopTabs(){
+  const b = (k,t)=>`<button type="button" class="ghost-btn" data-pg="${k}" style="flex:0 0 auto;padding:10px 18px;${pagSec===k?'background:#ffd400;border-color:#ffd400;color:#0a1f2b;font-weight:800;':''}">${t}</button>`;
+  return `<div style="display:flex;gap:8px;margin-bottom:12px;">${b('mens','💶 Mensalidades')}${b('ativ','🎉 Atividades')}</div>`;
+}
+function wirePagTabs(wrap){ wrap.querySelectorAll('[data-pg]').forEach(b=> b.onclick = ()=>{ pagSec = b.dataset.pg; ativOpen = null; render(); }); }
+function getAtividades(){
+  if(!userData.settings) userData.settings = {};
+  if(!Array.isArray(userData.settings.atividades)) userData.settings.atividades = [];
+  return userData.settings.atividades;
+}
+const eur = n=> (Number(n)||0).toFixed(2) + ' €';
+function ativStats(a){
+  const P = a.atletas || [];
+  const conta = P.filter(x=>x.vai!=='nao' || x.pago);
+  return {
+    n: P.length,
+    vao: P.filter(x=>x.vai==='sim').length,
+    nao: P.filter(x=>x.vai==='nao').length,
+    sem: P.filter(x=>!x.vai).length,
+    pagos: P.filter(x=>x.pago).length,
+    faltam: conta.filter(x=>!x.pago).length,
+    recebido: P.filter(x=>x.pago).reduce((t,x)=>t+(Number(x.valor)||0),0),
+    esperado: conta.reduce((t,x)=>t+(Number(x.valor)||0),0)
+  };
+}
+function askValor(titulo, texto, ini){
+  return new Promise(res=>{
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:20px;';
+    d.innerHTML = `<div style="background:#0f2a3a;border:1px solid rgba(255,255,255,.18);border-radius:16px;max-width:380px;width:100%;padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.5);">
+      <div style="font-weight:800;font-size:17px;margin-bottom:8px;">${titulo}</div>
+      <div style="font-size:14px;line-height:1.5;opacity:.9;">${texto}</div>
+      <input type="text" id="avV" inputmode="decimal" value="${escapeHtml(String(ini))}" style="margin-top:12px;">
+      <div class="err-msg" id="avE"></div>
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <button type="button" id="avNo" class="ghost-btn" style="flex:1;">Cancelar</button>
+        <button type="button" id="avYes" class="btn btn-primary" style="flex:1;">Confirmar pago</button>
+      </div></div>`;
+    document.body.appendChild(d);
+    const inp = d.querySelector('#avV'); inp.focus(); inp.select();
+    const fim = v=>{ d.remove(); res(v); };
+    d.querySelector('#avNo').onclick = ()=>fim(null);
+    const ok = ()=>{ const v = Number(String(inp.value).replace(',','.')); if(!isFinite(v) || v<0 || inp.value.trim()===''){ d.querySelector('#avE').textContent = 'Escreve um valor válido (ex.: 15 ou 12,50).'; return; } fim(v); };
+    d.querySelector('#avYes').onclick = ok;
+    inp.onkeydown = e=>{ if(e.key==='Enter') ok(); };
+  });
+}
+async function ativSave(msg){
+  try{ await saveUserData(); if(msg) showToast(msg); }catch(e){ showToast('Falha ao guardar', true); }
+}
+function renderAtividades(wrap, fab){
+  const lista = getAtividades();
+  const a = ativOpen && lista.find(x=>x.id===ativOpen);
+  if(ativOpen && !a) ativOpen = null;
+  if(!a){
+    fab.style.display = 'flex'; fab.onclick = openNovaAtividadeSheet;
+    wrap.innerHTML = pagTopTabs() + (lista.length ? `<div class="list">${lista.slice().sort((x,y)=>(y.ts||0)-(x.ts||0)).map(x=>{ const t = ativStats(x); return `
+      <div class="card" data-open="${x.id}" style="cursor:pointer;"><div class="card-body">
+        <div class="card-title">🎉 ${escapeHtml(x.nome)}</div>
+        <div class="card-sub">${x.data?formatDatePT(x.data)+' · ':''}${eur(x.valor)} por atleta</div>
+        <div class="card-sub" style="margin-top:4px;">Vão <b>${t.vao}</b> · Não vão <b>${t.nao}</b> · Pagos <b>${t.pagos}</b> · Em falta <b style="color:${t.faltam?'#ff8a8a':'inherit'};">${t.faltam}</b></div>
+        <div class="card-sub">Recebido <b>${eur(t.recebido)}</b> de ${eur(t.esperado)}</div>
+      </div></div>`; }).join('')}</div>`
+      : `<div class="empty-state"><div class="big">🎉</div><p>Ainda não há atividades.<br>Toca no botão dourado para criar a primeira (ex.: Jantar de Natal).</p></div>`);
+    wirePagTabs(wrap);
+    wrap.querySelectorAll('[data-open]').forEach(c=> c.onclick = ()=>{ ativOpen = c.dataset.open; ativFiltro = 'todos'; render(); });
+    return;
+  }
+  /* detalhe da atividade */
+  fab.style.display = 'flex'; fab.onclick = ()=>openInserirAtletasSheet(a);
+  const t = ativStats(a);
+  const flt = {
+    todos: x=>true, vao: x=>x.vai==='sim', nao: x=>x.vai==='nao', sem: x=>!x.vai,
+    falta: x=>(x.vai!=='nao' || x.pago) && !x.pago, pago: x=>x.pago
+  }[ativFiltro] || (x=>true);
+  const nomeDe = x=>{ const p = findPlayerBy(q=>q.id===x.pid); return p ? p.name : '(atleta removido)'; };
+  const numDe = x=>{ const p = findPlayerBy(q=>q.id===x.pid); return p && p.number!=null && String(p.number).trim()!=='' ? p.number+' · ' : ''; };
+  const ord = (a.atletas||[]).slice().sort((x,y)=>nomeDe(x).localeCompare(nomeDe(y),'pt'));
+  const chip = (k,tx)=>`<button type="button" class="ghost-btn" data-fl="${k}" style="flex:0 0 auto;padding:7px 11px;font-size:12.5px;${ativFiltro===k?'border-color:#ffd400;color:#ffd400;font-weight:800;':''}">${tx}</button>`;
+  const rows = ord.filter(flt).map(x=>{
+    const i = a.atletas.indexOf(x);
+    const vb = (v,tx,cor)=>`<button type="button" class="ghost-btn" data-vai="${i}:${v}" style="flex:1;padding:8px 4px;font-size:13px;font-weight:700;${x.vai===v?`background:${cor};border-color:${cor};color:#fff;`:''}">${tx}</button>`;
+    return `<div class="card" style="margin-bottom:10px;"><div class="card-body">
+      <div style="display:flex;align-items:center;gap:8px;"><div class="card-title" style="flex:1;">${escapeHtml(numDe(x)+nomeDe(x))}</div><button class="ep-x" data-rm="${i}" aria-label="Retirar da atividade">✕</button></div>
+      <div style="display:flex;gap:8px;margin-top:8px;">${vb('sim','✅ Vai','#1f7a3d')}${vb('nao','❌ Não vai','#a33232')}</div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+        <button type="button" class="ghost-btn" data-pay="${i}" style="flex:1;padding:8px 4px;font-size:13px;font-weight:700;${x.pago?'background:#0b8fd0;border-color:#0b8fd0;color:#fff;':''}">${x.pago?'💶 PAGO · '+eur(x.valor):'💶 Por pagar · '+eur(x.valor)}</button>
+      </div>
+      <input type="text" data-obs="${i}" placeholder="Observação (opcional)" value="${escapeHtml(x.obs||'')}" style="margin-top:8px;font-size:13.5px;">
+    </div></div>`; }).join('');
+  wrap.innerHTML = pagTopTabs() + `
+    <button type="button" class="ghost-btn" id="atBack" style="margin-bottom:10px;">← Atividades</button>
+    <div class="card"><div class="card-body">
+      <div class="card-title">🎉 ${escapeHtml(a.nome)}</div>
+      <div class="card-sub">${a.data?formatDatePT(a.data)+' · ':''}${eur(a.valor)} por atleta</div>
+      <div class="card-sub" style="margin-top:6px;">Vão <b>${t.vao}</b> · Não vão <b>${t.nao}</b> · Sem resposta <b>${t.sem}</b></div>
+      <div class="card-sub">Pagos <b>${t.pagos}</b> · Em falta <b style="color:${t.faltam?'#ff8a8a':'inherit'};">${t.faltam}</b></div>
+      <div class="card-sub">Recebido <b>${eur(t.recebido)}</b> de ${eur(t.esperado)}</div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+        <button type="button" class="ghost-btn" id="atShare" style="padding:8px 12px;">📤 Partilhar situação</button>
+        <button type="button" class="ghost-btn" id="atEdit" style="padding:8px 12px;">✏️ Editar</button>
+        <button type="button" class="ghost-btn" id="atDel" style="padding:8px 12px;color:#ff8a8a;">🗑️ Apagar</button>
+      </div></div></div>
+    <div style="display:flex;gap:6px;overflow-x:auto;margin:12px 0;">${chip('todos','Todos')}${chip('vao','Vão')}${chip('nao','Não vão')}${chip('sem','Sem resposta')}${chip('falta','Por pagar')}${chip('pago','Pagos')}</div>
+    ${rows || `<div class="empty-state"><p>${(a.atletas||[]).length ? 'Nenhum atleta neste filtro.' : 'Ainda não há atletas.<br>Toca no botão dourado para inserir atletas.'}</p></div>`}`;
+  wirePagTabs(wrap);
+  wrap.querySelector('#atBack').onclick = ()=>{ ativOpen = null; render(); };
+  wrap.querySelectorAll('[data-fl]').forEach(b=> b.onclick = ()=>{ ativFiltro = b.dataset.fl; render(); });
+  wrap.querySelectorAll('[data-vai]').forEach(b=> b.onclick = async ()=>{
+    const [i,v] = b.dataset.vai.split(':'); const x = a.atletas[+i];
+    x.vai = x.vai===v ? '' : v; render(); await ativSave();
+  });
+  wrap.querySelectorAll('[data-pay]').forEach(b=> b.onclick = async ()=>{
+    const x = a.atletas[+b.dataset.pay];
+    if(x.pago){
+      if(!await confirmBox('Desfazer pagamento?', `Marcar <b>${escapeHtml(nomeDe(x))}</b> como <b>por pagar</b>?`, 'Sim, desfazer', true)) return;
+      x.pago = false; render(); await ativSave(); return;
+    }
+    const v = await askValor('💶 Pagamento · ' + escapeHtml(a.nome), `Qual o valor pago por <b>${escapeHtml(nomeDe(x))}</b>?`, (x.valor!=null && x.valor!=='' ? x.valor : a.valor) || 0);
+    if(v===null) return;
+    x.valor = v; x.pago = true; x.dataPag = todayISO(); render(); await ativSave('Pagamento registado');
+  });
+  wrap.querySelectorAll('[data-obs]').forEach(inp=> inp.onchange = async ()=>{ a.atletas[+inp.dataset.obs].obs = inp.value.trim(); await ativSave('Observação guardada'); });
+  wrap.querySelectorAll('[data-rm]').forEach(b=> b.onclick = async ()=>{
+    const x = a.atletas[+b.dataset.rm];
+    if(!await confirmBox('Retirar atleta?', `Retirar <b>${escapeHtml(nomeDe(x))}</b> desta atividade?${x.pago?'<br><br>⚠️ Tem um pagamento registado.':''}`, 'Sim, retirar', true)) return;
+    a.atletas.splice(+b.dataset.rm,1); render(); await ativSave();
+  });
+  wrap.querySelector('#atEdit').onclick = ()=>openNovaAtividadeSheet(a);
+  wrap.querySelector('#atDel').onclick = async ()=>{
+    if(!await confirmBox('Apagar atividade?', `Apagar <b>${escapeHtml(a.nome)}</b> e todos os registos de pagamentos?<br><br>Não é possível desfazer.`, 'Sim, apagar', true)) return;
+    userData.settings.atividades = getAtividades().filter(x=>x.id!==a.id); ativOpen = null; render(); await ativSave('Atividade apagada');
+  };
+  wrap.querySelector('#atShare').onclick = async ()=>{
+    const linha = x=>'• ' + nomeDe(x) + (x.obs?' ('+x.obs+')':'');
+    const em = ord.filter(x=>(x.vai!=='nao'||x.pago)&&!x.pago), pg = ord.filter(x=>x.pago), nv = ord.filter(x=>x.vai==='nao');
+    const txt = `🎉 ${a.nome}${a.data?' · '+formatDatePT(a.data):''}\nValor: ${eur(a.valor)} por atleta\n\n✅ Pagos (${pg.length}):\n${pg.map(linha).join('\n')||'—'}\n\n⏳ Por pagar (${em.length}):\n${em.map(linha).join('\n')||'—'}\n\n❌ Não vão (${nv.length}):\n${nv.map(linha).join('\n')||'—'}\n\nRecebido ${eur(t.recebido)} de ${eur(t.esperado)}`;
+    try{ if(navigator.share){ await navigator.share({text:txt}); return; } }catch(e){ if(e && e.name==='AbortError') return; }
+    try{ await navigator.clipboard.writeText(txt); showToast('Situação copiada'); }catch(e){ showToast('Não consegui copiar', true); }
+  };
+}
+function openNovaAtividadeSheet(edit){
+  const a = edit && edit.id ? edit : null;
+  openSheetRaw(`
+    <h2>${a?'Editar atividade':'Nova atividade'}</h2>
+    <div class="field-label">Nome</div>
+    <input type="text" id="atNome" placeholder="Ex.: Jantar de Natal" value="${escapeHtml(a?a.nome:'')}">
+    <div class="field-label">Data (opcional)</div>
+    <input type="date" id="atData" value="${escapeHtml(a&&a.data?a.data:'')}">
+    <div class="field-label">Valor por atleta (€)</div>
+    <input type="text" id="atValor" inputmode="decimal" placeholder="Ex.: 15" value="${a?String(a.valor):''}">
+    <div class="err-msg" id="atErr"></div>
+    <div class="sheet-actions"><button class="btn-cancel" id="atCancel">Cancelar</button><button class="btn-save" id="atOk">${a?'Guardar':'Criar'}</button></div>`);
+  document.getElementById('atCancel').onclick = closeSheet;
+  document.getElementById('atOk').onclick = async ()=>{
+    const nome = document.getElementById('atNome').value.trim();
+    const v = Number(document.getElementById('atValor').value.replace(',','.'));
+    const err = document.getElementById('atErr');
+    if(!nome){ err.textContent = 'Escreve o nome da atividade.'; return; }
+    if(!isFinite(v) || v<0 || document.getElementById('atValor').value.trim()===''){ err.textContent = 'Indica o valor por atleta.'; return; }
+    const data = document.getElementById('atData').value;
+    if(a){
+      if(a.valor!==v) (a.atletas||[]).forEach(x=>{ if(!x.pago) x.valor = v; });
+      a.nome = nome; a.data = data; a.valor = v;
+    }else{
+      const n = {id:uid(), nome, data, valor:v, atletas:[], ts:Date.now()};
+      getAtividades().push(n); ativOpen = n.id; ativFiltro = 'todos';
+    }
+    closeSheet(); render(); await ativSave(a?'Atividade guardada':'Atividade criada');
+    if(!a) openInserirAtletasSheet(getAtividades().find(x=>x.id===ativOpen));
+  };
+  setTimeout(()=>document.getElementById('atNome').focus(), 200);
+}
+function openInserirAtletasSheet(a){
+  if(!a) return;
+  const ja = {}; (a.atletas||[]).forEach(x=>{ ja[x.pid] = true; });
+  const livres = userData.players.slice().sort((x,y)=>(Number(x.number)||999)-(Number(y.number)||999) || x.name.localeCompare(y.name,'pt')).filter(p=>!ja[p.id]);
+  if(!livres.length){ showToast('Todos os atletas do plantel já estão na atividade'); return; }
+  openSheetRaw(`
+    <h2>Inserir atletas</h2>
+    <div class="card-sub" style="margin-bottom:8px;">${escapeHtml(a.nome)} · ${eur(a.valor)} por atleta</div>
+    <button type="button" class="ghost-btn" id="inAll" style="margin-bottom:8px;">☑️ Selecionar todos</button>
+    <div style="max-height:46vh;overflow:auto;">${livres.map(p=>`<label class="ep-row" style="cursor:pointer;"><input type="checkbox" data-pid="${p.id}" style="width:22px;height:22px;flex:none;"><span class="ep-n">${escapeHtml((p.number!=null&&String(p.number).trim()!==''?p.number+' · ':'')+p.name)}</span></label>`).join('')}</div>
+    <div class="sheet-actions"><button class="btn-cancel" id="inCancel">Cancelar</button><button class="btn-save" id="inOk">Inserir</button></div>`);
+  document.getElementById('inCancel').onclick = closeSheet;
+  document.getElementById('inAll').onclick = ()=>document.querySelectorAll('[data-pid]').forEach(c=>c.checked = true);
+  document.getElementById('inOk').onclick = async ()=>{
+    const ids = [...document.querySelectorAll('[data-pid]')].filter(c=>c.checked).map(c=>c.dataset.pid);
+    if(!ids.length){ showToast('Seleciona pelo menos um atleta', true); return; }
+    if(!Array.isArray(a.atletas)) a.atletas = [];
+    ids.forEach(id=> a.atletas.push({pid:id, vai:'', pago:false, valor:a.valor, obs:''}));
+    closeSheet(); render(); await ativSave(ids.length + ' atletas inseridos');
+  };
 }
 
 const MESES_ABR = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
