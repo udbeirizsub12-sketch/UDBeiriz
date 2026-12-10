@@ -1794,6 +1794,24 @@ const PJ_TEXTO_PADRAO = `⚠️ Pontualidade é fundamental!
 
 💪 Obrigado a todos e até {dia}`;
 
+const PJ_TEXTO_ALT = `⚠️ Pontualidade é fundamental!
+⚠️ Quem precisar de boleia que avise com antecedência.
+
+➡️ Material obrigatório:
+
+👕 Equipamento alternativo (cedido pelo clube)
+👕 Camisola de Treino (branca para o aquecimento);
+🦵 Caneleiras;
+🧤 Luvas (para guarda-redes);
+👕 Equipamento Amarelo (para os guarda-redes);
+🧺 Muda de roupa completa para o banho (toalha, chinelos e roupa interior).
+
+‼️‼️🚨Levar também MEIAS BRANCAS 🚨‼️‼️
+⚠️ Banho é obrigatório!
+👕 Fato de treino e camisola de saída vestidos!
+
+💪 Obrigado a todos e até {dia}`;
+
 function getArquivo(){
   if(!userData.settings) userData.settings = {};
   if(!Array.isArray(userData.settings.arquivoAtletas)) userData.settings.arquivoAtletas = [];
@@ -2077,7 +2095,7 @@ function openPJEditor(id){
   const pl = existing || {
     id:uid(), compId: last ? last.compId : (comps0[0] ? comps0[0].id : ''), compName:'', compKind:'campeonato',
     jornada:'', saud:pjSaudacao(), date:todayISO(), home:'', away:'', local:'', maps:'', hora:'', conc:'',
-    body:(userData.settings && userData.settings.planoJogoModelo) || PJ_TEXTO_PADRAO, createdAt:Date.now(), updatedAt:Date.now()
+    body:PJ_TEXTO_PADRAO, createdAt:Date.now(), updatedAt:Date.now()
   };
   if(!existing){
     const cc = comps0.find(c=>c.id===pl.compId); if(cc){ pl.compName = cc.name; pl.compKind = cc.kind; }
@@ -2144,7 +2162,10 @@ function openPJEditor(id){
     <div class="field-label">Restante texto</div>
     <textarea id="pjBody" class="com-text" style="min-height:300px;">${escapeHtml(pl.body)}</textarea>
     <div class="card-sub" style="margin-top:4px;">{dia} é trocado pelo dia da semana do jogo. Podes mudar o texto à vontade.</div>
-    <button type="button" class="ghost-btn" id="pjSaveModel" style="margin-top:8px;">Guardar este texto como padrão</button>
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+      <button type="button" class="ghost-btn" id="pjEqP" style="flex:1;">👕 Equipamento principal</button>
+      <button type="button" class="ghost-btn" id="pjEqA" style="flex:1;">👕 Equipamento alternativo</button>
+    </div>
     <div class="field-label">Pré-visualização do cartaz</div>
     <canvas id="pjCanvas" width="${PJ_W}" height="${PJ_H}" style="width:100%;height:auto;border-radius:14px;border:1px solid rgba(255,255,255,0.1);"></canvas>
     <div class="card-sub" id="pjWarn" style="color:var(--danger);display:none;margin-top:6px;">O texto é muito grande e não cabe todo no cartaz. Encurta-o.</div>
@@ -2181,10 +2202,9 @@ function openPJEditor(id){
     const q = val('pjLocal').trim(); if(!q){ showToast('Escreve primeiro o local', true); return; }
     document.getElementById('pjMaps').value = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
   };
-  document.getElementById('pjSaveModel').onclick = async ()=>{
-    userData.settings.planoJogoModelo = val('pjBody');
-    try{ await saveUserData(); showToast('Texto padrão guardado'); }catch(e){ showToast('Falha ao guardar', true); }
-  };
+  const poeTexto = t=>{ document.getElementById('pjBody').value = t; pjSchedule(); };
+  document.getElementById('pjEqP').onclick = ()=>poeTexto(PJ_TEXTO_PADRAO);
+  document.getElementById('pjEqA').onclick = ()=>poeTexto(PJ_TEXTO_ALT);
   const persist = async ()=>{
     read();
     if(!inList){ getPJs().push(pl); inList = true; }
@@ -3509,7 +3529,7 @@ function renderMensalidades(subhead, wrap, fab){
 /* ===================================================================
    PAGAMENTOS › ATIVIDADES (jantar de Natal, passeios, etc.)
    =================================================================== */
-let pagSec = 'mens', ativOpen = null, ativFiltro = 'todos';
+let pagSec = 'mens', ativOpen = null, ativFiltro = 'todos', ativTopo = 'cards', ativVista = 'cards';
 function pagTopTabs(){
   const b = (k,t)=>`<button type="button" class="ghost-btn" data-pg="${k}" style="flex:0 0 auto;padding:10px 18px;${pagSec===k?'background:#ffd400;border-color:#ffd400;color:#0a1f2b;font-weight:800;':''}">${t}</button>`;
   return `<div style="display:flex;gap:8px;margin-bottom:12px;">${b('mens','💶 Mensalidades')}${b('ativ','🎉 Atividades')}</div>`;
@@ -3560,13 +3580,46 @@ function askValor(titulo, texto, ini){
 async function ativSave(msg){
   try{ await saveUserData(); if(msg) showToast(msg); }catch(e){ showToast('Falha ao guardar', true); }
 }
+function ativMatrizHtml(){
+  const acts = getAtividades().slice().sort((x,y)=>(x.ts||0)-(y.ts||0));
+  if(!acts.length) return '<div class="empty-state"><p>Ainda não há atividades.</p></div>';
+  const ids = {}; acts.forEach(a=>(a.atletas||[]).forEach(x=>{ ids[x.pid] = true; }));
+  const pls = Object.keys(ids).map(id=>findPlayerBy(p=>p.id===id)).filter(Boolean).sort((a,b)=>(Number(a.number)||999)-(Number(b.number)||999) || a.name.localeCompare(b.name,'pt'));
+  if(!pls.length) return '<div class="empty-state"><p>Ainda não há atletas inseridos nas atividades.</p></div>';
+  const th = 'padding:6px 4px;text-align:center;font-size:11px;';
+  const head = acts.map(a=>`<th style="${th}max-width:90px;">${escapeHtml(a.nome)}</th>`).join('');
+  const rows = pls.map(p=>`<tr><td style="padding:6px 8px;white-space:nowrap;font-weight:600;">${escapeHtml(p.name)}</td>${acts.map(a=>{
+    const x = (a.atletas||[]).find(y=>y.pid===p.id);
+    let bg='transparent', col='#9a9a9a', tx='·';
+    if(x){
+      if(x.pago){ bg='#0b8fd0'; col='#fff'; tx='PAGO '+(Number(x.valor)||0).toFixed(0)+'€'; }
+      else if(x.vai==='nao'){ bg='#5a5a5a'; col='#fff'; tx='não vai'; }
+      else { bg='#b9892b'; col='#fff'; tx='falta '+(Number(x.valor)||0).toFixed(0)+'€'; }
+    }
+    return `<td style="padding:6px 3px;text-align:center;font-size:10px;font-weight:700;white-space:nowrap;background:${bg};color:${col};">${tx}</td>`;
+  }).join('')}</tr>`).join('');
+  const tot = acts.map(a=>eur(ativStats(a).recebido));
+  return `<div class="card-sub" style="margin:4px 0 8px;"><span style="color:#0b8fd0;font-weight:700;">azul = pago</span> · <span style="color:#d9a73a;font-weight:700;">dourado = falta pagar</span> · <span style="color:#9a9a9a;font-weight:700;">cinzento = não vai</span></div>
+    <div style="overflow-x:auto;"><table style="border-collapse:separate;border-spacing:2px;width:100%;font-size:12px;"><thead><tr><th style="${th}text-align:left;">Atleta</th>${head}</tr></thead><tbody>${rows}<tr><td style="padding:6px 8px;font-weight:700;">Recebido</td>${tot.map(t=>`<td style="text-align:center;font-weight:700;font-size:11px;">${t}</td>`).join('')}</tr></tbody></table></div>`;
+}
+function ativSubTabs(){
+  const b = (k,t)=>`<button type="button" class="ghost-btn" data-at="${k}" style="flex:1;${ativTopo===k?'border-color:var(--gold,#d4a017);font-weight:700;':''}">${t}</button>`;
+  return `<div style="display:flex;gap:8px;margin-bottom:10px;">${b('cards','Atividades')}${b('mat','📋 Ver listagem')}</div>`;
+}
 function renderAtividades(wrap, fab){
   const lista = getAtividades();
   const a = ativOpen && lista.find(x=>x.id===ativOpen);
   if(ativOpen && !a) ativOpen = null;
   if(!a){
     fab.style.display = 'flex'; fab.onclick = openNovaAtividadeSheet;
-    wrap.innerHTML = pagTopTabs() + (lista.length ? `<div class="list">${lista.slice().sort((x,y)=>(y.ts||0)-(x.ts||0)).map(x=>{ const t = ativStats(x); return `
+    if(ativTopo==='mat'){
+      fab.style.display = 'none';
+      wrap.innerHTML = pagTopTabs() + ativSubTabs() + ativMatrizHtml();
+      wirePagTabs(wrap);
+      wrap.querySelectorAll('[data-at]').forEach(b=> b.onclick = ()=>{ ativTopo = b.dataset.at; render(); });
+      return;
+    }
+    wrap.innerHTML = pagTopTabs() + ativSubTabs() + (lista.length ? `<div class="list">${lista.slice().sort((x,y)=>(y.ts||0)-(x.ts||0)).map(x=>{ const t = ativStats(x); return `
       <div class="card" data-open="${x.id}" style="cursor:pointer;"><div class="card-body">
         <div class="card-title">🎉 ${escapeHtml(x.nome)}</div>
         <div class="card-sub">${x.data?formatDatePT(x.data)+' · ':''}${eur(x.valor)} por atleta</div>
@@ -3575,6 +3628,7 @@ function renderAtividades(wrap, fab){
       </div></div>`; }).join('')}</div>`
       : `<div class="empty-state"><div class="big">🎉</div><p>Ainda não há atividades.<br>Toca no botão dourado para criar a primeira (ex.: Jantar de Natal).</p></div>`);
     wirePagTabs(wrap);
+    wrap.querySelectorAll('[data-at]').forEach(b=> b.onclick = ()=>{ ativTopo = b.dataset.at; render(); });
     wrap.querySelectorAll('[data-open]').forEach(c=> c.onclick = ()=>{ ativOpen = c.dataset.open; ativFiltro = 'todos'; render(); });
     return;
   }
@@ -3589,7 +3643,10 @@ function renderAtividades(wrap, fab){
   const numDe = x=>{ const p = findPlayerBy(q=>q.id===x.pid); return p && p.number!=null && String(p.number).trim()!=='' ? p.number+' · ' : ''; };
   const ord = (a.atletas||[]).slice().sort((x,y)=>nomeDe(x).localeCompare(nomeDe(y),'pt'));
   const chip = (k,tx)=>`<button type="button" class="ghost-btn" data-fl="${k}" style="flex:0 0 auto;padding:7px 11px;font-size:12.5px;${ativFiltro===k?'border-color:#ffd400;color:#ffd400;font-weight:800;':''}">${tx}</button>`;
-  const rows = ord.filter(flt).map(x=>{
+  const vistaBtn = (k,tx)=>`<button type="button" class="ghost-btn" data-vista="${k}" style="flex:1;${ativVista===k?'border-color:var(--gold,#d4a017);font-weight:700;':''}">${tx}</button>`;
+  const lista_ = ord.filter(flt);
+  const tabela = `<div style="overflow-x:auto;"><table style="border-collapse:collapse;width:100%;font-size:13px;"><thead><tr style="text-align:left;opacity:.7;font-size:11.5px;"><th style="padding:6px 4px;">Atleta</th><th style="padding:6px 4px;">Vai</th><th style="padding:6px 4px;">Pagamento</th><th style="padding:6px 4px;">Observação</th></tr></thead><tbody>${lista_.map(x=>`<tr style="border-top:1px solid rgba(255,255,255,.1);"><td style="padding:7px 4px;font-weight:600;">${escapeHtml(numDe(x)+nomeDe(x))}</td><td style="padding:7px 4px;">${x.vai==='sim'?'✅':x.vai==='nao'?'❌':'—'}</td><td style="padding:7px 4px;white-space:nowrap;${x.pago?'color:#5fc3f5;font-weight:700;':'color:#d9a73a;'}">${x.pago?'PAGO '+eur(x.valor):(x.vai==='nao'?'—':'falta '+eur(x.valor))}</td><td style="padding:7px 4px;opacity:.85;">${escapeHtml(x.obs||'')}</td></tr>`).join('')}<tr style="border-top:2px solid rgba(255,255,255,.25);font-weight:700;"><td style="padding:8px 4px;" colspan="2">Total</td><td style="padding:8px 4px;" colspan="2">Recebido ${eur(t.recebido)} de ${eur(t.esperado)}</td></tr></tbody></table></div>`;
+  const rows = ativVista==='lista' ? '' : ord.filter(flt).map(x=>{
     const i = a.atletas.indexOf(x);
     const vb = (v,tx,cor)=>`<button type="button" class="ghost-btn" data-vai="${i}:${v}" style="flex:1;padding:8px 4px;font-size:13px;font-weight:700;${x.vai===v?`background:${cor};border-color:${cor};color:#fff;`:''}">${tx}</button>`;
     return `<div class="card" style="margin-bottom:10px;"><div class="card-body">
@@ -3614,9 +3671,12 @@ function renderAtividades(wrap, fab){
         <button type="button" class="ghost-btn" id="atDel" style="padding:8px 12px;color:#ff8a8a;">🗑️ Apagar</button>
       </div></div></div>
     <div style="display:flex;gap:6px;overflow-x:auto;margin:12px 0;">${chip('todos','Todos')}${chip('vao','Vão')}${chip('nao','Não vão')}${chip('sem','Sem resposta')}${chip('falta','Por pagar')}${chip('pago','Pagos')}</div>
-    ${rows || `<div class="empty-state"><p>${(a.atletas||[]).length ? 'Nenhum atleta neste filtro.' : 'Ainda não há atletas.<br>Toca no botão dourado para inserir atletas.'}</p></div>`}`;
+    <div style="display:flex;gap:8px;margin-bottom:12px;">${vistaBtn('cards','Cartões')}${vistaBtn('lista','📋 Ver listagem')}</div>
+    ${ativVista==='lista' ? (lista_.length ? tabela : '<div class="empty-state"><p>Nenhum atleta neste filtro.</p></div>') : ''}
+    ${ativVista==='lista' ? '' : rows || `<div class="empty-state"><p>${(a.atletas||[]).length ? 'Nenhum atleta neste filtro.' : 'Ainda não há atletas.<br>Toca no botão dourado para inserir atletas.'}</p></div>`}`;
   wirePagTabs(wrap);
   wrap.querySelector('#atBack').onclick = ()=>{ ativOpen = null; render(); };
+  wrap.querySelectorAll('[data-vista]').forEach(b=> b.onclick = ()=>{ ativVista = b.dataset.vista; render(); });
   wrap.querySelectorAll('[data-fl]').forEach(b=> b.onclick = ()=>{ ativFiltro = b.dataset.fl; render(); });
   wrap.querySelectorAll('[data-vai]').forEach(b=> b.onclick = async ()=>{
     const [i,v] = b.dataset.vai.split(':'); const x = a.atletas[+i];
