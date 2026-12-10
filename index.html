@@ -817,6 +817,7 @@ function enterApp(){
   render();
   checkBirthdaysOnOpen();
   checkFridaySummaryOnOpen();
+  if(!isAdminSession) setTimeout(avisoPrivacidadeSeNovo, 600);
 }
 
 document.getElementById('btnSettings').onclick = ()=>{ goTo('definicoes'); };
@@ -2291,11 +2292,24 @@ function renderArquivoPlantel(subhead, wrap, fab){
   });
   wrap.querySelectorAll('[data-purge]').forEach(b=> b.onclick = async ()=>{
     const p = getArquivo().find(x=>x.id===b.dataset.purge); if(!p) return;
-    if(!await confirmBox('Apagar para sempre?', 'Vais apagar <b>' + escapeHtml(p.name) + '</b> definitivamente. Isto não se pode desfazer.', 'Sim, apagar', true)) return;
-    userData.settings.arquivoAtletas = getArquivo().filter(x=>x.id!==p.id);
+    const nPag = userData.mensalidades.filter(m=>m.playerId===p.id).length;
+    if(!await confirmBox('Apagar para sempre?', 'Vais apagar <b>' + escapeHtml(p.name) + '</b> e <b>todos os dados dele</b>: ' + nPag + ' mensalidade(s), presenças, convocatórias, golos e participações em atividades.<br><br>Isto não se pode desfazer. As cópias de segurança diárias na Drive ainda o guardam durante 14 dias.', 'Sim, apagar tudo', true)) return;
+    purgeAtleta(p.id);
     render();
     try{ await saveUserData(); showToast(p.name + ' apagado'); }catch(e){ showToast('Falha ao guardar', true); }
   });
+}
+/* apaga MESMO um atleta: ele e tudo o que o referencia (direito ao apagamento) */
+function purgeAtleta(id){
+  const st = userData.settings || (userData.settings = {});
+  st.arquivoAtletas = getArquivo().filter(x=>x.id!==id);
+  userData.players = userData.players.filter(x=>x.id!==id);
+  userData.mensalidades = userData.mensalidades.filter(m=>m.playerId!==id);
+  userData.trainings.forEach(t=>{ if(t.attendance) delete t.attendance[id]; });
+  userData.games.forEach(g=>{ ['calledUp','starters','goals'].forEach(k=>{ if(g[k]) delete g[k][id]; }); });
+  (userData.convocatorias||[]).forEach(c=>{ if(c.called) delete c.called[id]; if(c.captain===id) c.captain=''; if(c.vice===id) c.vice=''; });
+  getAtividades().forEach(a=>{ a.atletas = (a.atletas||[]).filter(x=>x.pid!==id); });
+  if(st.renovacao && Array.isArray(st.renovacao.ids)) st.renovacao.ids = st.renovacao.ids.filter(x=>x!==id);
 }
 function renderPlantel(subhead, wrap, fab){
   if(plantelView==='arquivo'){ renderArquivoPlantel(subhead, wrap, fab); return; }
@@ -4513,7 +4527,7 @@ async function afterConvShared(c){
    =================================================================== */
 let defSec = 'conta';
 let goDefSec = ()=>{};
-const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['copias','💾 Cópias'],['admin','🔐 Administrador']];
+const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
@@ -4537,6 +4551,7 @@ function renderDefinicoes(wrap){
     <div class="card" id="teamCard" data-sec="acessos"></div>
     <div class="card" id="bdayCard" data-sec="avisos"></div>
     <div class="card" id="backupCard" data-sec="copias"></div>
+    <div class="card" data-sec="privacidade">${privacidadeHtml()}</div>
     <div class="card" id="adminCard" data-sec="admin"></div>
     </div>
     <nav class="def-nav" id="defNav">
@@ -4968,6 +4983,23 @@ function paintCompeticoes(body){
 /* ===================================================================
    PAINEL ADMINISTRADOR (PIN verificado no servidor)
    =================================================================== */
+const PRIV_ITENS = [
+  'Esta app tem dados de crianças e jovens (nomes, datas de nascimento, presenças, pagamentos). Usa-os <b>só para a gestão da equipa</b>.',
+  '<b>Não partilhes a tua palavra-passe</b> com ninguém.',
+  'Não envies listas, fotografias ou dados dos atletas para fora da equipa sem necessidade.',
+  'Quem deixa de precisar de acesso deve ser removido em <b>Definições › Acessos</b>.',
+  'Quando um atleta sai do clube, os dados dele podem ser apagados em <b>Plantel › Atletas arquivados › Apagar para sempre</b>.',
+  'Para pedir informação ou o apagamento de dados de um atleta, fala com a direção do clube.'
+];
+function privacidadeHtml(){
+  return `<div class="card-title">🔒 Privacidade e utilização</div><ul style="padding-left:18px;line-height:1.55;margin:8px 0 0;">${PRIV_ITENS.map(x=>'<li>'+x+'</li>').join('')}</ul>`;
+}
+function avisoPrivacidadeSeNovo(){
+  try{ if(localStorage.getItem('udb_aviso_priv_v1')) return; }catch(e){ return; }
+  openSheetRaw(`<h2>🔒 Aviso de utilização</h2><ul style="padding-left:18px;line-height:1.55;">${PRIV_ITENS.map(x=>'<li>'+x+'</li>').join('')}</ul>
+    <div class="sheet-actions"><button class="btn-save" id="privOk" style="width:100%;">Li e aceito</button></div>`);
+  document.getElementById('privOk').onclick = ()=>{ try{ localStorage.setItem('udb_aviso_priv_v1','1'); }catch(e){} closeSheet(); };
+}
 let adminSes = null;                       // {pin, data, timer} enquanto o painel está aberto
 function deviceLabel(){
   const ua = navigator.userAgent || '';
@@ -5034,9 +5066,15 @@ function paintAdminCard(){
     ? listaDias.map(ds=>{ const q=Object.keys(dias[ds].quem); return `<div style="padding:8px 0;border-top:1px solid rgba(255,255,255,.08);"><b>${nomeDia(ds)}</b> <span style="opacity:.7;">· ${q.length} ${q.length===1?'pessoa':'pessoas'} · ${dias[ds].n} ${dias[ds].n===1?'abertura':'aberturas'}</span><div style="font-size:12px;opacity:.65;">${q.map(escapeHtml).join(', ')}</div></div>`; }).join('')
     : `<div class="card-sub">Ainda sem registos. Os acessos começam a ser guardados a partir da instalação desta versão.</div>`;
   const fmtUlt = w=> w ? nomeDia(w.slice(0,10))+' às '+w.slice(11,16) : 'nunca entrou';
+  const diasSem = w=>{ if(!w) return null; const [y,m,d]=w.slice(0,10).split('-').map(Number); return Math.floor((Date.now()-new Date(y,m-1,d).getTime())/86400000); };
+  const avisoInat = u=>{ const n = diasSem(u.lastAccess); return !u.lastAccess ? ' <span style="color:#ffb74d;">⚠️ nunca entrou</span>' : n>=60 ? ` <span style="color:#ffb74d;">⚠️ há ${n} dias sem entrar: ainda precisa de acesso?</span>` : ''; };
+  const changes = adminSes.data.changes || [];
+  const fmtQuando = w=> w.slice(8,10)+'/'+w.slice(5,7)+' '+w.slice(11,16);
+  const changesHtml = changes.length ? changes.map(c=>`<div style="padding:7px 0;border-top:1px solid rgba(255,255,255,.08);font-size:13.5px;"><span style="opacity:.6;">${fmtQuando(c[0])} · ${escapeHtml(c[1])}</span><br><b style="color:${/removid|apagad/i.test(c[2])?'#ff8a8a':'inherit'};">${escapeHtml(c[2])}</b>: ${escapeHtml(c[3])}</div>`).join('')
+    : `<div class="card-sub">Ainda sem alterações registadas. Passam a aparecer a partir da instalação desta versão.</div>`;
   const pessoasHtml = users.map((u,i)=>`<div style="padding:10px 0;border-top:1px solid rgba(255,255,255,.08);">
       <div><b>${escapeHtml(u.username)}</b> <span style="opacity:.65;">· ${escapeHtml(u.escalao)}${u.owner?' · acesso de '+escapeHtml(u.owner):' · conta principal'}</span></div>
-      <div style="font-size:12.5px;opacity:.75;margin:2px 0 6px;">Último acesso: ${fmtUlt(u.lastAccess)}</div>
+      <div style="font-size:12.5px;opacity:.75;margin:2px 0 6px;">Último acesso: ${fmtUlt(u.lastAccess)}${avisoInat(u)}</div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <span style="font-family:monospace;font-size:14px;min-width:120px;" id="adPw${i}">••••••••</span>
         <button class="btn btn-secondary" style="width:auto;padding:6px 12px;" data-eye="${i}">👁 Ver</button>
@@ -5047,8 +5085,33 @@ function paintAdminCard(){
     <div class="field-label">Hoje</div>${hojeHtml}
     <div class="field-label" style="margin-top:18px;">Últimos 30 dias</div>${diasHtml}
     <div class="field-label" style="margin-top:18px;">Pessoas e palavras-passe</div>${pessoasHtml}
+    <div class="field-label" style="margin-top:18px;">Últimas alterações (quem apagou ou alterou)</div>${changesHtml}
+    <div class="field-label" style="margin-top:18px;">Cópias de segurança</div>
+    <div class="card-sub">Mostra as cópias diárias da Drive e confirma que abrem. Restaurar só <b>acrescenta</b> o que falta, nunca apaga nada.</div>
+    <button class="btn btn-secondary" id="adCop" style="margin-top:8px;">🔎 Ver cópias de segurança</button>
+    <div id="adCopList"></div>
     <button class="btn btn-secondary" id="adLock" style="margin-top:16px;">🔒 Trancar</button>`;
   document.getElementById('adLock').onclick = lockAdmin;
+  document.getElementById('adCop').onclick = async ()=>{
+    const lst = document.getElementById('adCopList');
+    lst.innerHTML = '<div class="card-sub" style="margin-top:8px;">A verificar…</div>';
+    const r = await api('adminBackups', Object.assign(auth(), {pin: adminSes && adminSes.pin}));
+    if(!document.getElementById('adCopList')) return;
+    if(!r.ok){ lst.innerHTML = `<div class="err-msg">${r.error==='pin'||r.error==='pinlocked' ? 'PIN inválido. Volta a entrar.' : escapeHtml(errMsg(r.error))}</div>`; return; }
+    lst.innerHTML = r.copias.length ? r.copias.map(c=> c.ok
+      ? `<div style="padding:8px 0;border-top:1px solid rgba(255,255,255,.08);display:flex;gap:8px;align-items:center;"><div style="flex:1;font-size:13.5px;">✅ <b>${formatDatePT(c.dia)}</b><br><span style="opacity:.7;">${c.atletas} atletas · ${c.jogos} jogos · ${c.mensalidades} mensalidades</span></div><button type="button" class="ghost-btn" style="width:auto;padding:6px 12px;" data-rs="${c.dia}">Restaurar</button></div>`
+      : `<div style="padding:8px 0;border-top:1px solid rgba(255,255,255,.08);font-size:13.5px;">❌ <b>${formatDatePT(c.dia)}</b> <span style="color:#ff8a8a;">${escapeHtml(c.motivo)}</span></div>`).join('')
+      : '<div class="card-sub" style="margin-top:8px;">Não há cópias.</div>';
+    lst.querySelectorAll('[data-rs]').forEach(b=> b.onclick = async ()=>{
+      const dia = b.dataset.rs;
+      if(!await confirmBox('Restaurar a cópia de ' + formatDatePT(dia) + '?', 'Vai <b>acrescentar</b> à app o que existia nessa cópia e agora falta (atletas, jogos, pagamentos, presenças…). Não apaga nem substitui nada.<br><br>⚠️ Atletas que apagaste de propósito e que estejam nessa cópia voltam a aparecer.', 'Sim, restaurar')) return;
+      const rr = await api('adminRestore', Object.assign(auth(), {pin: adminSes && adminSes.pin, dia}));
+      if(!rr.ok){ showToast(rr.error==='pin'||rr.error==='pinlocked' ? 'PIN inválido. Volta a entrar.' : 'Não consegui restaurar essa cópia', true); return; }
+      try{ await loadUserData(currentUser.username); }catch(e){}
+      render();
+      showToast(rr.added ? rr.added + ' registo(s) acrescentado(s)' : 'Nada a acrescentar: já estava tudo na app');
+    });
+  };
   box.querySelectorAll('[data-eye]').forEach(b=> b.onclick = ()=>{
     const i = +b.dataset.eye, el = document.getElementById('adPw'+i);
     el.textContent = users[i].password;
