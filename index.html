@@ -1812,6 +1812,11 @@ const PJ_TEXTO_ALT = `⚠️ Pontualidade é fundamental!
 
 💪 Obrigado a todos e até {dia}`;
 
+function pjModelo(k){
+  const m = (userData.settings && userData.settings.pjModelos) || {};
+  return m[k] || (k==='A' ? PJ_TEXTO_ALT : PJ_TEXTO_PADRAO);
+}
+
 function getArquivo(){
   if(!userData.settings) userData.settings = {};
   if(!Array.isArray(userData.settings.arquivoAtletas)) userData.settings.arquivoAtletas = [];
@@ -2095,7 +2100,7 @@ function openPJEditor(id){
   const pl = existing || {
     id:uid(), compId: last ? last.compId : (comps0[0] ? comps0[0].id : ''), compName:'', compKind:'campeonato',
     jornada:'', saud:pjSaudacao(), date:todayISO(), home:'', away:'', local:'', maps:'', hora:'', conc:'',
-    body:PJ_TEXTO_PADRAO, createdAt:Date.now(), updatedAt:Date.now()
+    body:pjModelo('P'), createdAt:Date.now(), updatedAt:Date.now()
   };
   if(!existing){
     const cc = comps0.find(c=>c.id===pl.compId); if(cc){ pl.compName = cc.name; pl.compKind = cc.kind; }
@@ -2162,10 +2167,19 @@ function openPJEditor(id){
     <div class="field-label">Restante texto</div>
     <textarea id="pjBody" class="com-text" style="min-height:300px;">${escapeHtml(pl.body)}</textarea>
     <div class="card-sub" style="margin-top:4px;">{dia} é trocado pelo dia da semana do jogo. Podes mudar o texto à vontade.</div>
-    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
-      <button type="button" class="ghost-btn" id="pjEqP" style="flex:1;">👕 Equipamento principal</button>
-      <button type="button" class="ghost-btn" id="pjEqA" style="flex:1;">👕 Equipamento alternativo</button>
+    <div style="display:flex;gap:8px;margin-top:8px;">
+      <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+        <button type="button" class="ghost-btn" id="pjEqP">👕 Equipamento principal</button>
+        <button type="button" class="ghost-btn" id="pjEdP" style="font-size:12.5px;">✏️ Editar texto equipamento principal</button>
+        <button type="button" class="ghost-btn" id="pjSvP" style="font-size:12.5px;">💾 Guardar texto equipamento principal</button>
+      </div>
+      <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+        <button type="button" class="ghost-btn" id="pjEqA">👕 Equipamento alternativo</button>
+        <button type="button" class="ghost-btn" id="pjEdA" style="font-size:12.5px;">✏️ Editar texto equipamento alternativo</button>
+        <button type="button" class="ghost-btn" id="pjSvA" style="font-size:12.5px;">💾 Guardar texto equipamento alternativo</button>
+      </div>
     </div>
+    <div class="card-sub" id="pjEdMsg" style="margin-top:6px;"></div>
     <div class="field-label">Pré-visualização do cartaz</div>
     <canvas id="pjCanvas" width="${PJ_W}" height="${PJ_H}" style="width:100%;height:auto;border-radius:14px;border:1px solid rgba(255,255,255,0.1);"></canvas>
     <div class="card-sub" id="pjWarn" style="color:var(--danger);display:none;margin-top:6px;">O texto é muito grande e não cabe todo no cartaz. Encurta-o.</div>
@@ -2203,8 +2217,21 @@ function openPJEditor(id){
     document.getElementById('pjMaps').value = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
   };
   const poeTexto = t=>{ document.getElementById('pjBody').value = t; pjSchedule(); };
-  document.getElementById('pjEqP').onclick = ()=>poeTexto(PJ_TEXTO_PADRAO);
-  document.getElementById('pjEqA').onclick = ()=>poeTexto(PJ_TEXTO_ALT);
+  const NOMES = {P:'equipamento principal', A:'equipamento alternativo'};
+  ['P','A'].forEach(k=>{
+    document.getElementById('pjEq'+k).onclick = ()=>{ poeTexto(pjModelo(k)); document.getElementById('pjEdMsg').textContent = ''; };
+    document.getElementById('pjEd'+k).onclick = ()=>{
+      poeTexto(pjModelo(k));
+      document.getElementById('pjEdMsg').textContent = '✏️ A editar o texto do ' + NOMES[k] + '. Altera na caixa acima e carrega em Guardar texto ' + NOMES[k] + '.';
+      const ta = document.getElementById('pjBody'); ta.focus(); ta.scrollIntoView({block:'center'});
+    };
+    document.getElementById('pjSv'+k).onclick = async ()=>{
+      if(!await confirmBox('💾 Guardar texto do ' + NOMES[k] + '?', 'O texto que está na caixa passa a ser o texto do <b>' + NOMES[k] + '</b> nos próximos planos de jogo.', 'Sim, guardar')) return;
+      if(!userData.settings.pjModelos) userData.settings.pjModelos = {};
+      userData.settings.pjModelos[k] = val('pjBody');
+      try{ await saveUserData(); showToast('Texto do ' + NOMES[k] + ' guardado'); document.getElementById('pjEdMsg').textContent = ''; }catch(e){ showToast('Falha ao guardar', true); }
+    };
+  });
   const persist = async ()=>{
     read();
     if(!inList){ getPJs().push(pl); inList = true; }
