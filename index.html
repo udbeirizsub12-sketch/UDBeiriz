@@ -4367,6 +4367,37 @@ function paintNovoPlantelPage(box){
     showToast('Nova época pronta');
   };
 }
+function paintNovosAtletas(box){
+  const div = document.createElement('div');
+  div.id = 'atExtra';
+  const bday = birthdayEnabled();
+  div.innerHTML = `<div class="field-label" style="margin-top:20px;">➕ Novo atleta (época ${escapeHtml(getEpoca())})</div>
+    <div class="card-sub">Plantel atual: <b>${userData.players.length}</b> atletas. Acrescenta aqui atletas novos e carrega em Guardar.</div>
+    ${pend.ath.map((x,i)=>pendRow('ath', i, '👤', escapeHtml((x.number?x.number+' · ':'')+x.name), '')).join('')}
+    <input type="text" id="naNome" placeholder="Nome do atleta" style="margin-top:8px;">
+    <input type="text" id="naNum" inputmode="numeric" placeholder="Camisola (ex.: 9)" style="margin-top:8px;">
+    ${bday ? '<div class="field-label">Data de nascimento</div><input type="date" id="naBirth" max="'+todayISO()+'">' : ''}
+    <button type="button" class="btn btn-secondary" id="naAdd" style="margin-top:10px;">+ Adicionar à lista</button>
+    ${pendBarHtml('naSave', pend.ath.length)}`;
+  const ref = box.querySelector('#rnDone');
+  if(ref) box.insertBefore(div, ref); else box.appendChild(div);
+  bindUndo(div);
+  div.querySelector('#naAdd').onclick = ()=>{
+    const name = div.querySelector('#naNome').value.trim(), number = div.querySelector('#naNum').value.trim();
+    const bEl = div.querySelector('#naBirth'), birth = bEl ? bEl.value : '';
+    if(!name){ showToast('Escreve o nome do atleta', true); return; }
+    if(bday && !birth){ showToast('Indica a data de nascimento', true); return; }
+    pend.ath.push({name, number, birth});
+    paintEpocaCard();
+  };
+  const sv = div.querySelector('#naSave');
+  if(sv) sv.onclick = async ()=>{
+    if(!await guardarPend('💾 Guardar novos atletas?', 'Plantel da época <b>'+escapeHtml(getEpoca())+'</b>:<br>' + pend.ath.map(x=>'• '+escapeHtml((x.number?x.number+' · ':'')+x.name)).join('<br>'))) return;
+    pend.ath.forEach(x=>{ const np = {id:uid(), name:x.name, number:x.number}; if(x.birth) np.birth = x.birth; userData.players.push(np); });
+    pend.ath = [];
+    await gravarEFechar('Atletas guardados');
+  };
+}
 function epocasLista(){
   const y = parseInt(getEpoca().slice(0,4),10) || new Date().getFullYear();
   const out = [];
@@ -4421,6 +4452,7 @@ function paintEpocaCard(){
   if(ab){
     if(renovAtiva()) paintNovoPlantelPage(ab);
     else ab.innerHTML = `<div class="card-title">👥 Atletas</div><div class="card-sub" style="margin-top:6px;">Aqui escolhes quais os atletas que renovam ou não, quando crias uma nova época. Vai a <b>Nova época</b>, escolhe a época e o escalão e guarda.</div>`;
+    paintNovosAtletas(ab);
   }
 }
 function escOptsHtml(sel){
@@ -4435,9 +4467,10 @@ function paintEpocaNova(body){
     <div class="field-label">Escalão</div>
     <select id="epEsc"><option value="" selected disabled>Escolher escalão…</option>${escOptsHtml('')}</select>
     <button class="btn btn-primary" id="epSave" style="margin-top:12px;">GUARDAR ÉPOCA</button>`;
-  document.getElementById('epSave').onclick = ()=>{
+  document.getElementById('epSave').onclick = async ()=>{
     const novaEp = document.getElementById('epSeason').value, novoEsc = document.getElementById('epEsc').value;
     if(!novaEp || !novoEsc){ showToast('Escolhe a época e o escalão', true); return; }
+    if(!await confirmBox('📅 Guardar a nova época?', 'Época <b>'+escapeHtml(novaEp)+'</b> · escalão <b>'+escapeHtml(novoEsc)+'</b>.<br><br>Confirmas que queres guardar?', 'Sim, guardar')) return;
     const b = document.getElementById('epSave'); b.disabled = true; b.textContent = 'A guardar...';
     const mudou = !(novaEp === ep && novoEsc === escalaoAtual());
     renovTab = 'plantel';
@@ -4480,23 +4513,45 @@ function paintEpocaEditar(body){
   };
 }
 /* ---- Definições › Equipas adversárias (com logo) ---- */
+/* ---- alterações "por guardar": nada fica gravado até carregar em GUARDAR e confirmar ---- */
+const pend = {ath:[], adv:[], comp:[], pat:[]};
+function pendRow(kind, idx, ico, titulo, sub){
+  return `<div class="ep-row" style="border:1px dashed var(--gold);border-radius:12px;"><span class="ep-logo">${ico}</span><div class="ep-n">${titulo}<div class="ep-k">⏳ por guardar${sub?' · '+sub:''}</div></div><button class="ep-x" data-undo="${kind}:${idx}" aria-label="Descartar">✕</button></div>`;
+}
+function pendBarHtml(id, n){
+  return n ? `<button type="button" class="btn btn-primary" id="${id}" style="margin-top:12px;background:#1f7a3d;color:#fff;">💾 GUARDAR (${n})</button><div class="card-sub" style="margin-top:6px;">Há alterações por guardar. Só ficam gravadas depois de carregares em Guardar e confirmares.</div>` : '';
+}
+function bindUndo(body){
+  body.querySelectorAll('[data-undo]').forEach(b=> b.onclick = ()=>{ const [k,i] = b.dataset.undo.split(':'); pend[k].splice(+i,1); paintEpocaCard(); });
+}
+async function guardarPend(titulo, linhas, okLabel){
+  return confirmBox(titulo, linhas + '<br><br>Confirmas que queres guardar?', okLabel || 'Sim, guardar');
+}
+async function gravarEFechar(msg){
+  try{ await saveUserData(); showToast(msg); }catch(e){ showToast('Falha ao guardar', true); }
+  paintEpocaCard();
+}
 function paintAdversarios(body){
   const lista = epocasConhecidas();
   if(!epocaEditing || !lista.includes(epocaEditing)) epocaEditing = getEpoca();
   const ep = epocaEditing, advs = adversariosNomes(ep);
   let novoLogo = null;
+  const pa = pend.adv.filter(x=>x.ep===ep);
+  const pendHtml = pa.map(x=>pendRow('adv', pend.adv.indexOf(x), x.logo?`<img src="${x.logo}" alt="">`:'🛡️', escapeHtml(x.name), '')).join('');
   body.innerHTML = `
     <div class="card-sub">Equipas contra quem jogas. O logo aparece nos jogos, calendário e cartazes.</div>
     ${epSelectHtml('adEp', ep)}
     <div class="field-label" style="margin-top:14px;">Equipas da época ${escapeHtml(ep)}</div>
     <div id="epOppList">${advs.length ? advs.map((n,i)=>{ const lg = getOppLogo(n); return `<div class="ep-row"><button type="button" class="ep-logo" data-logo="${i}" aria-label="Alterar logo" style="border:0;cursor:pointer;color:inherit;">${lg ? `<img src="${lg}" alt="">` : '🛡️'}</button><div class="ep-n">${escapeHtml(n)}<div class="ep-k">${lg?'Toca no logo para trocar':'Sem logo · toca no escudo para carregar'}</div></div><button class="ep-x" data-deladv="${i}" aria-label="Remover">✕</button></div>`; }).join('') : '<div class="card-sub">Ainda não há adversários. Os dos jogos aparecem aqui automaticamente.</div>'}</div>
+    ${pendHtml}
     <div class="field-label" style="margin-top:18px;">Nova equipa adversária</div>
     <input type="text" id="epONome" placeholder="Nome da equipa adversária">
     <div style="display:flex;align-items:center;gap:10px;margin-top:8px;">
       <button type="button" class="ghost-btn" id="epOLogoBtn" style="flex:1;">📷 Carregar logo</button>
       <span class="ep-logo" id="epOPrev" style="width:44px;height:44px;flex:none;">🛡️</span>
     </div>
-    <button class="btn btn-primary" id="epOAdd" style="margin-top:10px;">+ Adicionar equipa</button>
+    <button class="btn btn-secondary" id="epOAdd" style="margin-top:10px;">+ Adicionar à lista</button>
+    ${pendBarHtml('epOSave', pa.length)}
     <input type="file" id="epOFile" accept="image/*" style="display:none;">
     <input type="file" id="epOFileNew" accept="image/*" style="display:none;">`;
   document.getElementById('adEp').onchange = e=>{ epocaEditing = e.target.value; paintEpocaCard(); };
@@ -4509,10 +4564,17 @@ function paintAdversarios(body){
   document.getElementById('epOAdd').onclick = async ()=>{
     const n = document.getElementById('epONome').value.trim();
     if(!n){ showToast('Escreve o nome da equipa', true); return; }
-    addAdversario(n, ep);
-    if(novoLogo) setOppLogo(n, novoLogo);
-    try{ await saveUserData(); showToast('Equipa guardada'); }catch(e){ showToast('Falha ao guardar', true); }
+    if(advs.some(x=>oppKey(x)===oppKey(n)) || pend.adv.some(x=>x.ep===ep && oppKey(x.name)===oppKey(n))){ showToast('Essa equipa já está na lista', true); return; }
+    pend.adv.push({name:n, logo:novoLogo, ep});
     paintEpocaCard();
+  };
+  bindUndo(body);
+  const sv = document.getElementById('epOSave');
+  if(sv) sv.onclick = async ()=>{
+    if(!await guardarPend('💾 Guardar equipas adversárias?', 'Época <b>'+escapeHtml(ep)+'</b>:<br>' + pa.map(x=>'• '+escapeHtml(x.name)).join('<br>'))) return;
+    pa.forEach(x=>{ addAdversario(x.name, ep); if(x.logo) setOppLogo(x.name, x.logo); });
+    pend.adv = pend.adv.filter(x=>x.ep!==ep);
+    await gravarEFechar('Equipas guardadas');
   };
   body.querySelectorAll('[data-deladv]').forEach(b=> b.onclick = async ()=>{
     const n = advs[+b.dataset.deladv], k = oppKey(n);
@@ -4535,12 +4597,15 @@ function paintAdversarios(body){
 /* ---- Definições › Patrocínios (por escalão) ---- */
 function paintPatrocinios(body){
   const list = sponsorsList();
+  const pendHtml = pend.pat.map((x,i)=>pendRow('pat', i, `<img src="${x.src}" alt="">`, escapeHtml(x.alt), '')).join('');
   body.innerHTML = `
     <div class="card-sub">Patrocinadores do escalão <b>${escapeHtml(escalaoAtual())}</b>. Aparecem por baixo do menu da página inicial. Todos os logos ficam com o mesmo tamanho.</div>
     <div class="sponsors" style="margin-top:12px;"><div class="sp-row">${list.length ? list.map((x,i)=>`<div style="flex:0 0 calc(50% - 5px);position:relative;">${sponsorImg(x,'width:100%;')}<button type="button" data-delpat="${i}" aria-label="Remover" style="position:absolute;top:6px;right:6px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:15px;cursor:pointer;">✕</button></div>`).join('') : '<div class="card-sub">Ainda não há patrocinadores neste escalão.</div>'}</div></div>
+    ${pendHtml}
     <div class="field-label" style="margin-top:18px;">Novo patrocinador</div>
     <input type="text" id="patNome" placeholder="Nome do patrocinador (opcional)">
-    <button type="button" class="btn btn-primary" id="patAdd" style="margin-top:10px;">📷 Carregar logo e adicionar</button>
+    <button type="button" class="btn btn-primary" id="patAdd" style="margin-top:10px;">📷 Carregar logo e adicionar à lista</button>
+    ${pendBarHtml('patSave', pend.pat.length)}
     <input type="file" id="patFile" accept="image/*" style="display:none;">`;
   const materializa = ()=>{ if(!Array.isArray(userData.settings.patrocinadores)) userData.settings.patrocinadores = sponsorsList().map(x=>Object.assign({}, x)); return userData.settings.patrocinadores; };
   document.getElementById('patAdd').onclick = ()=> document.getElementById('patFile').click();
@@ -4548,10 +4613,17 @@ function paintPatrocinios(body){
     const f = e.target.files && e.target.files[0]; if(!f) return;
     try{
       const src = await imageToSponsor(f);
-      materializa().push({id:uid(), alt: document.getElementById('patNome').value.trim() || 'Patrocinador', src, fit:'cover', bg:''});
-      await saveUserData(); showToast('Patrocinador guardado');
+      pend.pat.push({alt: document.getElementById('patNome').value.trim() || 'Patrocinador', src});
     }catch(err){ showToast('Não consegui ler essa imagem', true); }
     paintEpocaCard();
+  };
+  bindUndo(body);
+  const sv = document.getElementById('patSave');
+  if(sv) sv.onclick = async ()=>{
+    if(!await guardarPend('💾 Guardar patrocinadores?', 'Escalão <b>'+escapeHtml(escalaoAtual())+'</b>:<br>' + pend.pat.map(x=>'• '+escapeHtml(x.alt)).join('<br>'))) return;
+    pend.pat.forEach(x=> materializa().push({id:uid(), alt:x.alt, src:x.src, fit:'cover', bg:''}));
+    pend.pat = [];
+    await gravarEFechar('Patrocinadores guardados');
   };
   body.querySelectorAll('[data-delpat]').forEach(b=> b.onclick = async ()=>{
     const x = list[+b.dataset.delpat];
@@ -4567,22 +4639,34 @@ function paintCompeticoes(body){
   if(!epocaEditing || !lista.includes(epocaEditing)) epocaEditing = getEpoca();
   const ep = epocaEditing;
   const comps = getCompeticoes().filter(c=>!c.season || c.season===ep);
+  const pc = pend.comp.filter(x=>x.ep===ep);
+  const pendHtml = pc.map(x=>pendRow('comp', pend.comp.indexOf(x), (COMP_KINDS[x.kind]||COMP_KINDS.campeonato).ico, escapeHtml(x.name), (COMP_KINDS[x.kind]||COMP_KINDS.campeonato).nome)).join('');
   body.innerHTML = `
     <div class="card-sub">As competições em que a equipa joga nesta época. É daqui que o Plano de Jogo e os Jogos escolhem a competição.</div>
     ${epSelectHtml('cpEp', ep)}
     <div class="field-label" style="margin-top:14px;">Competições da época ${escapeHtml(ep)}</div>
     <div id="epCompList">${comps.length ? comps.map(c=>`<div class="ep-row"><span class="ep-logo">${(COMP_KINDS[c.kind]||COMP_KINDS.campeonato).ico}</span><div class="ep-n">${escapeHtml(c.name)}<div class="ep-k">${(COMP_KINDS[c.kind]||COMP_KINDS.campeonato).nome}</div></div><button class="ep-x" data-delcomp="${c.id}" aria-label="Eliminar">✕</button></div>`).join('') : '<div class="card-sub">Ainda não há competições.</div>'}</div>
+    ${pendHtml}
     <div class="field-label" style="margin-top:18px;">Nova competição</div>
     <input type="text" id="epCName" placeholder="Ex.: Liga Póvoa Sub13 - Fut 9">
     <select id="epCKind" style="margin-top:8px;">${compKindOptions('campeonato')}</select>
-    <button class="btn btn-primary" id="epCAdd" style="margin-top:10px;">+ Adicionar competição</button>`;
+    <button class="btn btn-secondary" id="epCAdd" style="margin-top:10px;">+ Adicionar à lista</button>
+    ${pendBarHtml('epCSave', pc.length)}`;
   document.getElementById('cpEp').onchange = e=>{ epocaEditing = e.target.value; paintEpocaCard(); };
   document.getElementById('epCAdd').onclick = async ()=>{
     const name = document.getElementById('epCName').value.trim();
     if(!name){ showToast('Escreve o nome da competição', true); return; }
-    getCompeticoes().push({id:uid(), name, kind:document.getElementById('epCKind').value, season:ep});
-    try{ await saveUserData(); showToast('Competição guardada'); }catch(e){ showToast('Falha ao guardar', true); }
+    if(comps.some(c=>c.name.trim().toLowerCase()===name.toLowerCase()) || pend.comp.some(x=>x.ep===ep && x.name.toLowerCase()===name.toLowerCase())){ showToast('Essa competição já está na lista', true); return; }
+    pend.comp.push({name, kind:document.getElementById('epCKind').value, ep});
     paintEpocaCard();
+  };
+  bindUndo(body);
+  const sv = document.getElementById('epCSave');
+  if(sv) sv.onclick = async ()=>{
+    if(!await guardarPend('💾 Guardar competições?', 'Época <b>'+escapeHtml(ep)+'</b>:<br>' + pc.map(x=>'• '+escapeHtml(x.name)).join('<br>'))) return;
+    pc.forEach(x=> getCompeticoes().push({id:uid(), name:x.name, kind:x.kind, season:ep}));
+    pend.comp = pend.comp.filter(x=>x.ep!==ep);
+    await gravarEFechar('Competições guardadas');
   };
   body.querySelectorAll('[data-delcomp]').forEach(b=> b.onclick = async ()=>{
     const c = getCompeticoes().find(x=>x.id===b.dataset.delcomp);
