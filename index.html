@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <html lang="pt">
 <head>
+<meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">
+<script>
+/* força HTTPS: se alguém abrir a app por http://, passa logo para https:// */
+(function(){ try{ var h = location.hostname; if(location.protocol === 'http:' && h !== 'localhost' && h !== '127.0.0.1' && h.slice(-6) !== '.local') location.replace('https://' + location.host + location.pathname + location.search + location.hash); }catch(e){} })();
+</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
@@ -583,7 +588,9 @@ function errMsg(code){
     server:'Erro no servidor. Tenta de novo.',
     quota:'Foi atingido o limite diário de emails. Tenta amanhã.',
     forbidden:'Só a conta principal da equipa pode gerir acessos.',
-    limit:'Atingiste o número máximo de acessos desta equipa.'
+    limit:'Atingiste o número máximo de acessos desta equipa.',
+    toolarge:'Os dados ficaram demasiado grandes para guardar (provavelmente imagens muito pesadas nos logos). Usa imagens mais pequenas.',
+    data:'Dados inválidos. Recarrega a página (Ctrl+F5) e tenta de novo.'
   };
   return m[code] || 'Ocorreu um erro. Tenta de novo.';
 }
