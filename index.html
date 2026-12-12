@@ -2318,6 +2318,11 @@ function purgeAtleta(id){
   getAtividades().forEach(a=>{ a.atletas = (a.atletas||[]).filter(x=>x.pid!==id); });
   if(st.renovacao && Array.isArray(st.renovacao.ids)) st.renovacao.ids = st.renovacao.ids.filter(x=>x!==id);
 }
+/* resultado escrito pela ordem do jogo: quem joga em casa fica à esquerda */
+function scoreLine(g){
+  const a = g.scoreUs, b = g.scoreThem, opp = g.opponent||'';
+  return g.home===false ? `${opp} ${b} - ${a} UDB` : `UDB ${a} - ${b} ${opp}`;
+}
 function renderPlantel(subhead, wrap, fab){
   if(plantelView==='arquivo'){ renderArquivoPlantel(subhead, wrap, fab); return; }
   subhead.innerHTML = `
@@ -3220,7 +3225,7 @@ function renderJogos(subhead, wrap, fab){
   }else{
     wrap.innerHTML = jogosSwitchHtml() + `<div class="list">${games.map(g=>{
       const called = Object.values(g.calledUp||{}).filter(Boolean).length;
-      const scoreTxt = (g.scoreUs!==''&&g.scoreUs!=null && g.scoreThem!==''&&g.scoreThem!=null) ? `UDB ${g.scoreUs} - ${g.scoreThem} ${g.opponent||''}` : 'por disputar';
+      const scoreTxt = (g.scoreUs!==''&&g.scoreUs!=null && g.scoreThem!==''&&g.scoreThem!=null) ? scoreLine(g) : 'por disputar';
       return `
       <div class="card">
         <div class="card-row">
@@ -3358,11 +3363,11 @@ function openGameSheet(gameId){
     </div>
     <div class="field-label">Resultado final</div>
     <div class="score-row" style="align-items:flex-end;">
-      <div style="flex:1;text-align:center;"><div class="card-sub" style="font-weight:700;margin-bottom:4px;">UDB</div><input type="number" min="0" id="scoreUs" value="${g.scoreUs}" placeholder="0"></div>
-      <button type="button" class="ghost-btn" id="scoreSwap" title="Trocar resultado" style="flex:0 0 auto;padding:10px 12px;margin:0 6px 4px;">⇄</button>
-      <div style="flex:1;text-align:center;"><div class="card-sub" style="font-weight:700;margin-bottom:4px;">${escapeHtml(g.opponent||'Adversário')}</div><input type="number" min="0" id="scoreThem" value="${g.scoreThem}" placeholder="0"></div>
+      <div style="flex:1;text-align:center;"><div class="card-sub" id="lblL" style="font-weight:700;margin-bottom:4px;"></div><input type="number" min="0" id="scoreL" value="${g.home===false ? g.scoreThem : g.scoreUs}" placeholder="0"></div>
+      <button type="button" class="ghost-btn" id="scoreSwap" title="Trocar as equipas" style="flex:0 0 auto;padding:10px 12px;margin:0 6px 4px;">⇄</button>
+      <div style="flex:1;text-align:center;"><div class="card-sub" id="lblR" style="font-weight:700;margin-bottom:4px;"></div><input type="number" min="0" id="scoreR" value="${g.home===false ? g.scoreUs : g.scoreThem}" placeholder="0"></div>
     </div>
-    <div class="card-sub" style="margin-top:4px;">A caixa da esquerda é sempre o resultado da UDB. Se estiver ao contrário, toca em ⇄ para trocar.</div>
+    <div class="card-sub" style="margin-top:4px;">A ordem segue o jogo: quem joga em casa fica à esquerda. Se os golos estiverem trocados, toca em ⇄ para trocar as equipas (os números ficam onde estão).</div>
     <div class="sheet-actions">
       <button class="btn-cancel" id="gClose">Fechar</button>
       <button class="btn-save" id="gFinish">Guardar</button>
@@ -3433,10 +3438,15 @@ function openGameSheet(gameId){
   updateCallCount();
 
   document.getElementById('gClose').onclick = closeSheet;
-  document.getElementById('scoreSwap').onclick = ()=>{ const a = document.getElementById('scoreUs'), b = document.getElementById('scoreThem'); const t = a.value; a.value = b.value; b.value = t; };
+  let esqUdb = g.home !== false;                       /* quem está na caixa da esquerda */
+  const nomeOpp = g.opponent || 'Adversário';
+  const pintaEq = ()=>{ document.getElementById('lblL').textContent = esqUdb ? 'UDB' : nomeOpp; document.getElementById('lblR').textContent = esqUdb ? nomeOpp : 'UDB'; };
+  pintaEq();
+  document.getElementById('scoreSwap').onclick = ()=>{ esqUdb = !esqUdb; pintaEq(); };
   document.getElementById('gFinish').onclick = async ()=>{
-    g.scoreUs = document.getElementById('scoreUs').value;
-    g.scoreThem = document.getElementById('scoreThem').value;
+    const L = document.getElementById('scoreL').value, R = document.getElementById('scoreR').value;
+    g.scoreUs = esqUdb ? L : R;
+    g.scoreThem = esqUdb ? R : L;
     closeSheet();
     try{ await saveUserData(); }catch(e){ showToast('Falha ao guardar — verifica a ligação', true); }
     render();
@@ -3487,7 +3497,7 @@ function buildJogoPDF(g){
   let y = 38;
   doc.setFontSize(10);
   doc.text(`Local: ${g.home ? 'Casa' : 'Fora'}`, 14, y); y+=7;
-  const scoreTxt = (g.scoreUs!==''&&g.scoreThem!=='') ? `UDB ${g.scoreUs} - ${g.scoreThem} ${g.opponent||''}` : 'não registado';
+  const scoreTxt = (g.scoreUs!==''&&g.scoreThem!=='') ? scoreLine(g) : 'não registado';
   doc.text(`Resultado final: ${scoreTxt}`, 14, y); y+=10;
 
   doc.setFont(undefined,'bold'); doc.text('Jogador', 14, y); doc.text('Convocado', 100, y); doc.text('Titular', 135, y); doc.text('Golos', 165, y);
