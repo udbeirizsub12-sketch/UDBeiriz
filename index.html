@@ -197,6 +197,12 @@ main{flex:1;padding:0 20px 130px 20px;max-width:560px;width:100%;margin:0 auto;}
 
 .attend-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,0.06);}
 .attend-row .aname{font-size:14.5px;font-weight:600;flex:1;}
+.attend-wrap{border-bottom:1px solid rgba(255,255,255,0.06);}
+.attend-wrap .attend-row{border-bottom:none;}
+.obs-btn{background:transparent;border:1px solid rgba(255,255,255,0.14);border-radius:10px;padding:6px 8px;font-size:15px;line-height:1;color:var(--muted);cursor:pointer;}
+.obs-btn.has{border-color:var(--gold,#ffd400);color:#ffd400;}
+.obs-in{display:none;width:100%;box-sizing:border-box;margin:0 0 11px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.25);color:inherit;font:inherit;font-size:14px;}
+.obs-in.show{display:block;}
 .attend-toggle{display:flex;background:var(--bg-0);border-radius:10px;padding:3px;border:1px solid rgba(255,255,255,0.08);flex-shrink:0;}
 .attend-toggle button{border:none;background:transparent;color:var(--muted);font-family:inherit;font-weight:700;font-size:12px;padding:7px 12px;border-radius:8px;cursor:pointer;}
 .attend-toggle button.on.present{background:var(--ok);color:#052717;}
@@ -2358,7 +2364,7 @@ function purgeAtleta(id){
   st.arquivoAtletas = getArquivo().filter(x=>x.id!==id);
   userData.players = userData.players.filter(x=>x.id!==id);
   userData.mensalidades = userData.mensalidades.filter(m=>m.playerId!==id);
-  userData.trainings.forEach(t=>{ if(t.attendance) delete t.attendance[id]; });
+  userData.trainings.forEach(t=>{ if(t.attendance) delete t.attendance[id]; if(t.obs) delete t.obs[id]; });
   userData.games.forEach(g=>{ ['calledUp','starters','goals'].forEach(k=>{ if(g[k]) delete g[k][id]; }); });
   (userData.convocatorias||[]).forEach(c=>{ if(c.called) delete c.called[id]; if(c.captain===id) c.captain=''; if(c.vice===id) c.vice=''; });
   getAtividades().forEach(a=>{ a.atletas = (a.atletas||[]).filter(x=>x.pid!==id); });
@@ -2623,7 +2629,7 @@ function renderPresencas(subhead, wrap, fab){
           <div class="card-body">
             <div class="card-title">${formatDatePT(t.date)}</div>
             <div class="card-sub">Treino</div>
-            <div class="card-meta"><span class="tag count-tag">${presentCount}/${userData.players.length} presentes</span></div>
+            <div class="card-meta"><span class="tag count-tag">${presentCount}/${userData.players.length} presentes</span>${Object.keys(t.obs||{}).length?`<span class="tag">📝 ${Object.keys(t.obs).length}</span>`:''}</div>
           </div>
           <button class="icon-btn del" data-action="del" data-id="${t.id}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
@@ -2981,14 +2987,18 @@ function openAttendanceSheet(trainingId){
       <span class="att-count" id="attCount"></span>
     </div>
     <div id="attendList">
-      ${userData.players.map(p=>`
+      ${userData.players.map(p=>{ const ob = (t.obs && t.obs[p.id]) || ''; return `
+        <div class="attend-wrap">
         <div class="attend-row">
           <span class="aname">${escapeHtml(p.name)}</span>
+          <button type="button" class="obs-btn ${ob?'has':''}" data-obs="${p.id}" title="Observação">📝</button>
           <div class="attend-toggle" data-player="${p.id}">
             <button class="absent-btn ${!t.attendance[p.id]?'on absent':''}" data-val="0">Falta</button>
             <button class="present-btn ${t.attendance[p.id]?'on present':''}" data-val="1">Presente</button>
           </div>
-        </div>`).join('')}
+        </div>
+        <input type="text" class="obs-in ${ob?'show':''}" data-obsin="${p.id}" maxlength="200" placeholder="Observação (ex.: chegou 20 min atrasado)" value="${escapeHtml(ob)}">
+        </div>`; }).join('')}
     </div>
     <div class="sheet-actions">
       <button class="btn-cancel" id="aCancel">Fechar</button>
@@ -3028,6 +3038,21 @@ function openAttendanceSheet(trainingId){
         tg.querySelector('.present-btn').classList.toggle('present', t.attendance[pid]);
       };
     });
+  });
+
+  document.querySelectorAll('#attendList .obs-btn').forEach(b=>{
+    b.onclick = ()=>{
+      const inp = document.querySelector(`#attendList .obs-in[data-obsin="${b.dataset.obs}"]`);
+      inp.classList.toggle('show'); if(inp.classList.contains('show')) inp.focus();
+    };
+  });
+  document.querySelectorAll('#attendList .obs-in').forEach(inp=>{
+    inp.oninput = ()=>{
+      const pid = inp.dataset.obsin, v = inp.value.trim();
+      if(!t.obs) t.obs = {};
+      if(v) t.obs[pid] = v; else delete t.obs[pid];
+      document.querySelector(`#attendList .obs-btn[data-obs="${pid}"]`).classList.toggle('has', !!v);
+    };
   });
 
   document.getElementById('aSave').onclick = async ()=>{
@@ -3074,12 +3099,14 @@ function buildTreinoPDF(t){
   pdfHeader(doc, `${currentUser.escalao} — Treino do dia ${formatDatePT(t.date)}`);
   let y = 40;
   doc.setFont(undefined,'bold'); doc.setFontSize(10);
-  doc.text('Jogador', 14, y); doc.text('Presença', 140, y);
+  doc.text('Jogador', 14, y); doc.text('Presença', 90, y); doc.text('Observação', 120, y);
   doc.setFont(undefined,'normal');
   y += 7;
   userData.players.forEach(p=>{
     doc.text(p.name, 14, y);
-    doc.text(t.attendance[p.id] ? 'Presente' : 'Falta', 140, y);
+    doc.text(t.attendance[p.id] ? 'Presente' : 'Falta', 90, y);
+    const ob = (t.obs && t.obs[p.id]) || '';
+    if(ob){ const ls = doc.splitTextToSize(ob, 76); doc.text(ls, 120, y); y += 5*(ls.length-1); }
     y += 7;
     if(y>280){ doc.addPage(); y=20; }
   });
