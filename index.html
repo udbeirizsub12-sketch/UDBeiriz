@@ -448,6 +448,7 @@ input[type=time]:focus{outline:none;border-color:var(--gold);}
   <div class="admin-switch" id="adminSwitchWrap" style="display:none;">
     <div class="field-label" style="margin:0 0 6px 2px;">Admin — a ver dados de:</div>
     <select id="adminUserSelect"></select>
+    <button type="button" class="btn btn-secondary" id="adminNovoClube" style="margin-top:8px;">➕ Criar clube</button>
   </div>
 
   <div class="section-bar" id="sectionBar" style="display:none;"></div>
@@ -596,6 +597,7 @@ function errMsg(code){
     forbidden:'Só a conta principal da equipa pode gerir acessos.',
     limit:'Atingiste o número máximo de acessos desta equipa.',
     toolarge:'Os dados ficaram demasiado grandes para guardar (provavelmente imagens muito pesadas nos logos). Usa imagens mais pequenas.',
+    closed:'O registo está fechado. Peça ao administrador do TeamHub para criar o seu clube.',
     data:'Dados inválidos. Recarrega a página (Ctrl+F5) e tenta de novo.'
   };
   return m[code] || 'Ocorreu um erro. Tenta de novo.';
@@ -723,8 +725,9 @@ async function performLogin(username, password, remember){
     try{
       if(r.admin){
         if(!r.users || r.users.length === 0){
-          errEl.textContent = 'Ainda não há utilizadores registados.';
-          session = null;
+          isAdminSession = true; adminUsers = []; ok = true;
+          document.getElementById('adminSwitchWrap').style.display = 'block';
+          showScreen('screenApp'); openCriarClubeSheet(true);
         }else{
           isAdminSession = true; adminUsers = r.users;
           await enterAdminMode(); ok = true;
@@ -805,6 +808,40 @@ function fillAdminSelect(selected){
   const sel = document.getElementById('adminUserSelect');
   sel.innerHTML = adminUsers.map(a=>`<option value="${escapeHtml(a.username)}" ${a.username===selected?'selected':''}>${escapeHtml(a.username)} — ${escapeHtml(a.escalao)}${a.owner ? ' (acesso de ' + escapeHtml(a.owner) + ')' : ''}</option>`).join('');
 }
+
+function openCriarClubeSheet(primeiro){
+  openSheetRaw(`
+    <h2>${primeiro ? 'Criar o primeiro clube' : 'Criar clube'}</h2>
+    <p style="color:var(--muted);font-size:13.5px;margin-top:-8px;">Cria a conta principal do clube. Os dados de acesso seguem por email para o responsável.</p>
+    <div class="field-label">Nome do clube</div><input type="text" id="ccClube" maxlength="80" placeholder="Ex.: Clube Desportivo Exemplo">
+    <div class="field-label">Escalão</div><input type="text" id="ccEsc" maxlength="60" placeholder="Ex.: Sub-12">
+    <div class="field-label">Email do responsável</div><input type="email" id="ccMail" maxlength="120" placeholder="nome@exemplo.pt">
+    <div class="field-label">Nome de utilizador</div><input type="text" id="ccUser" maxlength="60" autocomplete="off">
+    <div class="field-label">Palavra-passe</div><input type="text" id="ccPass" maxlength="60" autocomplete="off">
+    <div class="err-msg" id="ccErr"></div>
+    <div class="sheet-actions">
+      <button class="btn-cancel" id="ccCancel">${primeiro ? 'Sair' : 'Fechar'}</button>
+      <button class="btn-save" id="ccSave">Criar</button>
+    </div>`);
+  document.getElementById('ccCancel').onclick = ()=>{ closeSheet(); if(primeiro) document.getElementById('btnLogout').click(); };
+  document.getElementById('ccSave').onclick = async ()=>{
+    const v = id=>document.getElementById(id).value.trim();
+    const err = document.getElementById('ccErr'); err.textContent = '';
+    if(!v('ccClube')||!v('ccEsc')||!v('ccMail')||!v('ccUser')||!v('ccPass')){ err.textContent = 'Preencha todos os campos.'; return; }
+    const btn = document.getElementById('ccSave'); btn.disabled = true; btn.textContent = 'A criar…';
+    const r = await api('adminCreateClub', Object.assign(auth(), {clube:v('ccClube'), escalao:v('ccEsc'), email:v('ccMail'), novoUser:v('ccUser'), novaPass:v('ccPass')}));
+    if(!r.ok){ btn.disabled = false; btn.textContent = 'Criar'; err.textContent = errMsg(r.error); return; }
+    closeSheet();
+    adminUsers.push(r.user);
+    showToast(r.emailSent ? 'Clube criado. Acesso enviado para ' + r.user.email : 'Clube criado, mas o email não seguiu: envie os dados manualmente', !r.emailSent);
+    if(primeiro){ await enterAdminMode(); }
+    else{
+      fillAdminSelect(r.user.username);
+      const sel = document.getElementById('adminUserSelect'); sel.value = r.user.username; sel.onchange();
+    }
+  };
+}
+document.getElementById('adminNovoClube').onclick = ()=> openCriarClubeSheet(false);
 
 async function enterAdminMode(){
   fillAdminSelect(adminUsers[0].username);
