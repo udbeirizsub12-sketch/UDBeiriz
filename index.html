@@ -379,6 +379,7 @@ input[type=time]:focus{outline:none;border-color:var(--gold);}
         <button type="button" class="btn btn-ghost" id="btnGoRegister">Sou novo utilizador</button>
         <button type="button" class="btn btn-ghost" id="btnGoRecover">Esqueci-me da palavra-passe</button>
       </div>
+      <div class="app-versao" style="text-align:center;font-size:11.5px;opacity:.45;margin-top:12px;"></div>
     </form>
   </div>
 </div>
@@ -4524,6 +4525,7 @@ function renderConvList(wrap){
             <div class="card-body">
               <div class="card-title">${c.escalao ? escapeHtml(c.escalao) : 'Sem escalão'} · ${c.date ? formatDatePT(c.date) : 'Sem data'}</div>
               <div class="card-sub">${escapeHtml([c.opponent ? 'vs ' + c.opponent : '', c.place || ''].filter(Boolean).join(' · ') || 'Por preencher')}</div>
+              ${c.criadoPor ? `<div class="card-sub" style="margin-top:2px;">Criada por <b>${escapeHtml(c.criadoPor)}</b></div>` : ''}
               <div class="card-meta">
                 <span class="tag count-tag">${convCount(c)} convocados</span>
                 ${c.sharedAt ? '<span class="tag paid">Partilhada</span>' : '<span class="tag unpaid">Por partilhar</span>'}
@@ -4551,6 +4553,7 @@ function renderConvList(wrap){
 async function createConv(base){
   if(!Array.isArray(userData.convocatorias)) userData.convocatorias = [];
   const c = newConvObject();
+  c.criadoPor = (session && session.username) || '';
   if(base){ c.escalao = base.escalao; c.place = base.place; c.captain = base.captain; c.vice = base.vice; c.called = Object.assign({}, base.called); }
   userData.convocatorias.push(c);
   convEditId = c.id;
@@ -4815,9 +4818,11 @@ async function afterConvShared(c){
 let defSec = 'conta';
 let goDefSec = ()=>{};
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
+const APP_VERSAO = 'v2026.12.16-h';
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
+      <div style="text-align:right;font-size:11.5px;opacity:.5;">TeamHub ${APP_VERSAO}</div>
       <div class="field-label" style="margin-top:0;">Nome de utilizador</div>
       <input type="text" id="defUser" value="${escapeHtml(currentUser.username)}">
       <div class="field-label">Palavra-passe</div>
@@ -5816,6 +5821,7 @@ autoLoginIfRemembered();
 if('serviceWorker' in navigator){
   window.addEventListener('load', ()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
 }
+document.querySelectorAll('.app-versao').forEach(e=> e.textContent = 'TeamHub ' + APP_VERSAO);
 </script>
 </body>
 </html>
