@@ -912,7 +912,7 @@ const MENU = [
   {id:'jogos', icon:'⚽', label:'Jogos', sub:'Calendário, golos e resultados'},
   {id:'mensalidades', icon:'💶', label:'Pagamentos', sub:'Mensalidades, outros pagamentos'},
   {id:'convocados', icon:'📣', label:'Convocados', sub:'Cartaz do jogo'},
-  {id:'relatorios', icon:'📊', label:'Relatórios', sub:'Presenças por semana e mais'},
+  {id:'relatorios', icon:'📊', label:'Relatórios', sub:'Presenças, jogos e observações'},
   {id:'comunicacao', icon:'📢', label:'Comunicação', sub:'Comunicados e planos'},
   {id:'definicoes', icon:'⚙️', label:'Definições', sub:'Conta, acessos e avisos', hidden:true}
 ];
@@ -2734,10 +2734,12 @@ function renderRelatorios(wrap){
   if(relView === 'presencas-semana') return renderRelPresencasSemana(wrap);
   if(relView === 'presencas-total') return renderRelPresencasTotal(wrap);
   if(relView === 'jogos') return renderRelJogos(wrap);
+  if(relView === 'obs') return renderRelObs(wrap);
   const items = [
     {id:'presencas-semana', icon:'📅', label:'Presenças por semana', sub:'Quem participou nos treinos de cada semana'},
     {id:'presencas-total', icon:'🏃', label:'Presenças de todos os treinos', sub:'Participou, faltou e percentagem por atleta'},
-    {id:'jogos', icon:'⚽', label:'Jogos por atleta', sub:'Convocado, titular, capitão e sub-capitão'}
+    {id:'jogos', icon:'⚽', label:'Jogos por atleta', sub:'Convocado, titular, capitão e sub-capitão'},
+    {id:'obs', icon:'📝', label:'Observações p/ Atleta', sub:'O que ficou anotado de cada atleta'}
   ];
   wrap.innerHTML = `<nav class="big-menu" id="relMenu">${items.map(m=>`
     <button type="button" class="menu-btn" data-v="${m.id}">
@@ -2746,6 +2748,75 @@ function renderRelatorios(wrap){
       <span class="mc">›</span>
     </button>`).join('')}</nav>`;
   wrap.querySelectorAll('#relMenu .menu-btn').forEach(b=> b.onclick = ()=>{ relView = b.dataset.v; render(); toTop(); });
+}
+let relObsSeason = null;
+/* observações de um atleta: treinos + atividades de pagamento */
+function obsDoAtleta(pid, season){
+  const out = [];
+  userData.trainings.forEach(t=>{
+    const o = t.obs && t.obs[pid];
+    if(o && (season==='todas' || seasonOf(t.date)===season)) out.push({date:t.date, tipo:'Treino', texto:o});
+  });
+  ((userData.settings && userData.settings.atividades) || []).forEach(a=>{
+    const r = (a.atletas||[]).find(x=>x.pid===pid);
+    const d = a.data || '';
+    if(r && r.obs && (season==='todas' || !d || seasonOf(d)===season)) out.push({date:d, tipo:'Atividade: '+(a.nome||''), texto:r.obs});
+  });
+  return out.sort((x,y)=> String(x.date).localeCompare(String(y.date)));
+}
+function obsRelData(season){
+  return sortedPlayers().map(p=>({p, list:obsDoAtleta(p.id, season)})).filter(r=>r.list.length);
+}
+function renderRelObs(wrap){
+  const seasons = Array.from(new Set(userData.trainings.map(t=>seasonOf(t.date)).concat([getEpoca()]).filter(Boolean))).sort().reverse();
+  if(!relObsSeason || (relObsSeason!=='todas' && !seasons.includes(relObsSeason))) relObsSeason = getEpoca();
+  const rows = obsRelData(relObsSeason);
+  const total = rows.reduce((n,r)=>n+r.list.length,0);
+  wrap.innerHTML = `
+    <button type="button" class="ghost-btn" id="relBack" style="margin-bottom:14px;">← Relatórios</button>
+    <div class="card">
+      <div class="card-row"><div class="card-body"><div class="card-title">📝 Observações p/ Atleta</div>
+        <div class="card-sub">${total} observaç${total===1?'ão':'ões'} · ${rows.length} atleta${rows.length===1?'':'s'} · ${relObsSeason==='todas'?'todas as épocas':'época '+escapeHtml(relObsSeason)}</div></div>
+        <select id="relObsSel" style="width:auto;padding:8px 10px;font-size:13.5px;">${seasons.map(x=>`<option value="${x}" ${x===relObsSeason?'selected':''}>${x}</option>`).join('')}<option value="todas" ${relObsSeason==='todas'?'selected':''}>Todas</option></select>
+      </div>
+      ${rows.length ? `<div class="stack" style="margin-top:12px;"><button class="btn btn-primary" id="relObsMail">Email (PDF)</button><button class="btn btn-secondary" id="relObsWhats">WhatsApp / outra app (PDF)</button></div>` : ''}
+    </div>
+    ${rows.length ? rows.map(r=>`
+      <div class="card" style="margin-top:12px;">
+        <div class="card-title">${escapeHtml(r.p.name)} <span style="color:var(--muted);font-weight:600;font-size:12.5px;">· ${r.list.length}</span></div>
+        ${r.list.map(o=>`<div style="padding:8px 0;border-top:1px solid rgba(255,255,255,0.06);font-size:14px;line-height:1.45;">
+          <div style="color:var(--muted);font-size:12px;font-weight:700;">${o.date?formatDatePT(o.date):'—'} · ${escapeHtml(o.tipo)}</div>${escapeHtml(o.texto)}</div>`).join('')}
+      </div>`).join('') : '<div class="empty-state"><div class="big">📝</div><p>Ainda não há observações nesta época.<br>Escreva-as em Presenças (botão 📝) ao lado de cada atleta.</p></div>'}`;
+  document.getElementById('relBack').onclick = ()=>{ relView = 'menu'; render(); };
+  document.getElementById('relObsSel').onchange = e=>{ relObsSeason = e.target.value; render(); };
+  const fn = `${fileSafe(currentUser.escalao)||'Equipa'}_Observacoes_Atletas_${fileSafe(relObsSeason)}.pdf`;
+  if(rows.length){
+    document.getElementById('relObsMail').onclick = async ()=>{
+      showToast('A gerar PDF e a enviar...');
+      await shareOrEmailPDF(buildObsPDF(rows, relObsSeason), fn, {toEmail: currentUser.email, emailSubject: fn.replace('.pdf',''), emailBody: `Observações por atleta — ${currentUser.escalao}.`});
+    };
+    document.getElementById('relObsWhats').onclick = ()=> shareOrEmailPDF(buildObsPDF(rows, relObsSeason), fn);
+  }
+}
+function buildObsPDF(rows, season){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  pdfHeader(doc, `${currentUser.escalao} — Observações por atleta (${season==='todas'?'todas as épocas':'época '+season})`);
+  let y = 40;
+  rows.forEach(r=>{
+    if(y > 262){ doc.addPage(); y = 20; }
+    doc.setFont(undefined,'bold'); doc.setFontSize(12); doc.text(r.p.name, 14, y); y += 6;
+    doc.setFont(undefined,'normal'); doc.setFontSize(10);
+    r.list.forEach(o=>{
+      const ls = doc.splitTextToSize(o.texto, 130);
+      if(y + 6*ls.length > 285){ doc.addPage(); y = 20; }
+      doc.text((o.date?formatDatePT(o.date):'—'), 16, y);
+      doc.text(ls, 46, y);
+      y += 5.5*ls.length + 1.5;
+    });
+    y += 5;
+  });
+  return doc;
 }
 let relJogosSeason = null;
 function renderRelJogos(wrap){
