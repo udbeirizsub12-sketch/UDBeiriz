@@ -303,7 +303,7 @@ input[type=time]:focus{outline:none;border-color:var(--gold);}
 .conv-block .field-label:first-of-type{margin-top:12px;}
 .conv-block input, .conv-block select{margin-bottom:2px;}
 .attend-toggle button:disabled{opacity:.6;cursor:default;}
-.poster-wrap canvas{display:block;width:100%;height:auto;aspect-ratio:4/5;border-radius:14px;box-shadow:0 18px 40px -18px rgba(0,0,0,0.7);margin:12px 0 14px 0;background:#0a1f2b;}
+.poster-wrap canvas{display:block;width:100%;height:auto;border-radius:14px;box-shadow:0 18px 40px -18px rgba(0,0,0,0.7);margin:12px 0 14px 0;background:#0a1f2b;}
 .conv-status{font-size:12px;color:var(--muted);margin-top:8px;min-height:16px;text-align:right;}
 
 .conv-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;}
@@ -4080,10 +4080,11 @@ function valueLayout(ctx, text, maxW, maxLines){
   return {lines: wrapLines(ctx, text, maxW, maxLines), size:30};
 }
 
-function drawPoster(canvas, data, crest){
+function drawPoster(canvas, data, crest, spons){
+  canvas.height = POSTER_H + sponsGeo(spons).E;
   const ctx = canvas.getContext('2d');
   if(!ctx) return;
-  const W = POSTER_W, H = POSTER_H, M = 72;
+  const W = POSTER_W, H = canvas.height, M = 72;
   const GOLD = '#ffd400', BLUE = '#5cc0e0', WHITE = '#f4fbff', MUTED = 'rgba(244,251,255,0.38)';
   ctx.clearRect(0, 0, W, H);
 
@@ -4217,6 +4218,7 @@ function drawPoster(canvas, data, crest){
   ctx.font = `italic bold 62px ${POSTER_FONT}`;
   ctx.fillText('Força UDB!', W/2, 1306);
   ctx.textAlign = 'left';
+  drawSponsorsStrip(ctx, W, POSTER_H, spons);
 }
 
 let crestPromise = null;
@@ -4237,10 +4239,10 @@ function loadCrest(){
 async function redrawPoster(){
   const canvas = document.getElementById('posterCanvas');
   if(!canvas) return;
-  const crest = await loadCrest();
+  const crest = await loadCrest(), spons = await loadSponsorImgs();
   if(document.getElementById('posterCanvas') !== canvas) return;
   const conv = getConv();
-  if(conv) drawPoster(canvas, posterData(conv), crest);
+  if(conv) drawPoster(canvas, posterData(conv), crest, spons);
 }
 let posterTimer;
 function schedulePoster(){ clearTimeout(posterTimer); posterTimer = setTimeout(redrawPoster, 60); }
