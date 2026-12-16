@@ -2749,7 +2749,7 @@ function renderRelatorios(wrap){
     </button>`).join('')}</nav>`;
   wrap.querySelectorAll('#relMenu .menu-btn').forEach(b=> b.onclick = ()=>{ relView = b.dataset.v; render(); toTop(); });
 }
-let relObsSeason = null;
+let relObsSeason = null, relObsAtleta = 'todos';
 /* observações de um atleta: treinos + atividades de pagamento */
 function obsDoAtleta(pid, season){
   const out = [];
@@ -2770,7 +2770,9 @@ function obsRelData(season){
 function renderRelObs(wrap){
   const seasons = Array.from(new Set(userData.trainings.map(t=>seasonOf(t.date)).concat([getEpoca()]).filter(Boolean))).sort().reverse();
   if(!relObsSeason || (relObsSeason!=='todas' && !seasons.includes(relObsSeason))) relObsSeason = getEpoca();
-  const rows = obsRelData(relObsSeason);
+  if(relObsAtleta!=='todos' && !userData.players.some(p=>p.id===relObsAtleta)) relObsAtleta = 'todos';
+  const rowsAll = obsRelData(relObsSeason);
+  const rows = relObsAtleta==='todos' ? rowsAll : rowsAll.filter(r=>r.p.id===relObsAtleta);
   const total = rows.reduce((n,r)=>n+r.list.length,0);
   wrap.innerHTML = `
     <button type="button" class="ghost-btn" id="relBack" style="margin-bottom:14px;">← Relatórios</button>
@@ -2779,6 +2781,10 @@ function renderRelObs(wrap){
         <div class="card-sub">${total} observaç${total===1?'ão':'ões'} · ${rows.length} atleta${rows.length===1?'':'s'} · ${relObsSeason==='todas'?'todas as épocas':'época '+escapeHtml(relObsSeason)}</div></div>
         <select id="relObsSel" style="width:auto;padding:8px 10px;font-size:13.5px;">${seasons.map(x=>`<option value="${x}" ${x===relObsSeason?'selected':''}>${x}</option>`).join('')}<option value="todas" ${relObsSeason==='todas'?'selected':''}>Todas</option></select>
       </div>
+      <select id="relObsAt" style="margin-top:12px;width:100%;">
+        <option value="todos" ${relObsAtleta==='todos'?'selected':''}>👥 Todos os atletas</option>
+        ${sortedPlayers().map(p=>{ const n=(rowsAll.find(r=>r.p.id===p.id)||{list:[]}).list.length; return `<option value="${p.id}" ${p.id===relObsAtleta?'selected':''}>${escapeHtml(p.name)}${n?` (${n})`:''}</option>`; }).join('')}
+      </select>
       ${rows.length ? `<div class="stack" style="margin-top:12px;"><button class="btn btn-primary" id="relObsMail">Email (PDF)</button><button class="btn btn-secondary" id="relObsWhats">WhatsApp / outra app (PDF)</button></div>` : ''}
     </div>
     ${rows.length ? rows.map(r=>`
@@ -2786,10 +2792,11 @@ function renderRelObs(wrap){
         <div class="card-title">${escapeHtml(r.p.name)} <span style="color:var(--muted);font-weight:600;font-size:12.5px;">· ${r.list.length}</span></div>
         ${r.list.map(o=>`<div style="padding:8px 0;border-top:1px solid rgba(255,255,255,0.06);font-size:14px;line-height:1.45;">
           <div style="color:var(--muted);font-size:12px;font-weight:700;">${o.date?formatDatePT(o.date):'—'} · ${escapeHtml(o.tipo)}</div>${escapeHtml(o.texto)}</div>`).join('')}
-      </div>`).join('') : '<div class="empty-state"><div class="big">📝</div><p>Ainda não há observações nesta época.<br>Escreva-as em Presenças (botão 📝) ao lado de cada atleta.</p></div>'}`;
+      </div>`).join('') : `<div class="empty-state"><div class="big">📝</div><p>${relObsAtleta==='todos'?'Ainda não há observações nesta época.':'Este atleta não tem observações nesta época.'}<br>Escreva-as em Presenças (botão 📝) ao lado de cada atleta.</p></div>`}`;
   document.getElementById('relBack').onclick = ()=>{ relView = 'menu'; render(); };
   document.getElementById('relObsSel').onchange = e=>{ relObsSeason = e.target.value; render(); };
-  const fn = `${fileSafe(currentUser.escalao)||'Equipa'}_Observacoes_Atletas_${fileSafe(relObsSeason)}.pdf`;
+  document.getElementById('relObsAt').onchange = e=>{ relObsAtleta = e.target.value; render(); };
+  const fn = `${fileSafe(currentUser.escalao)||'Equipa'}_Observacoes_${relObsAtleta==='todos'?'Atletas':fileSafe(rows.length?rows[0].p.name:'Atleta')}_${fileSafe(relObsSeason)}.pdf`;
   if(rows.length){
     document.getElementById('relObsMail').onclick = async ()=>{
       showToast('A gerar PDF e a enviar...');
