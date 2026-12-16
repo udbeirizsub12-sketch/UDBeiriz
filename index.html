@@ -3842,6 +3842,8 @@ function renderMensalidades(subhead, wrap, fab){
     wrap.insertAdjacentHTML('afterbegin', tabs); wire();
     wrap.querySelectorAll('.icon-btn.del').forEach(el=>{
       el.onclick = async ()=>{
+        const card = el.closest('.card'), qn = c=>{ const x = card && card.querySelector(c); return x ? escapeHtml(x.textContent.trim()) : ''; };
+        if(!await confirmBox('Apagar pagamento?', `Apagar o registo de <b>${qn('.card-title')}</b>?<br>${qn('.card-sub')}<br><br>Não é possível desfazer.`, 'Sim, apagar', true)) return;
         userData.mensalidades = userData.mensalidades.filter(m=>m.id!==el.dataset.id);
         render();
         try{ await saveUserData(); showToast('Eliminado'); }catch(e){ showToast('Falha ao guardar', true); }
