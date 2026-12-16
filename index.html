@@ -1274,6 +1274,7 @@ function renderComunicadoList(wrap){
     const c = getComunicados().find(x=>x.id===b.dataset.send); if(c) openComShareSheet(c);
   });
   wrap.querySelectorAll('[data-del]').forEach(b=> b.onclick = async ()=>{
+    if(!await confirmBox('Apagar comunicado?', 'Esta ação não pode ser desfeita.', 'Sim, apagar', true)) return;
     userData.settings.comunicados = getComunicados().filter(x=>x.id!==b.dataset.del);
     render();
     try{ await saveUserData(); showToast('Comunicado eliminado'); }catch(e){ showToast('Falha ao guardar', true); }
@@ -1824,6 +1825,7 @@ function renderPlanoList(wrap){
   wrap.querySelectorAll('[data-edit]').forEach(b=> b.onclick = ()=> openPlanoEditor(b.dataset.edit));
   wrap.querySelectorAll('[data-send]').forEach(b=> b.onclick = ()=>{ const pl = getPlanos().find(x=>x.id===b.dataset.send); if(pl) openPlanShareSheet(pl); });
   wrap.querySelectorAll('[data-del]').forEach(b=> b.onclick = async ()=>{
+    if(!await confirmBox('Apagar plano?', 'Esta ação não pode ser desfeita.', 'Sim, apagar', true)) return;
     userData.settings.planosSemanais = getPlanos().filter(x=>x.id!==b.dataset.del);
     render();
     try{ await saveUserData(); showToast('Plano eliminado'); }catch(e){ showToast('Falha ao guardar', true); }
@@ -2255,6 +2257,7 @@ function renderPJList(wrap){
   wrap.querySelectorAll('[data-edit]').forEach(b=> b.onclick = ()=> openPJEditor(b.dataset.edit));
   wrap.querySelectorAll('[data-send]').forEach(b=> b.onclick = ()=>{ const pl = getPJs().find(x=>x.id===b.dataset.send); if(pl) openPJShareSheet(pl); });
   wrap.querySelectorAll('[data-del]').forEach(b=> b.onclick = async ()=>{
+    if(!await confirmBox('Apagar plano?', 'Esta ação não pode ser desfeita.', 'Sim, apagar', true)) return;
     userData.settings.planosJogo = getPJs().filter(x=>x.id!==b.dataset.del);
     render();
     try{ await saveUserData(); showToast('Plano eliminado'); }catch(e){ showToast('Falha ao guardar', true); }
@@ -2736,7 +2739,7 @@ function renderPresencas(subhead, wrap, fab){
         <div class="card-row">
           <div class="card-body">
             <div class="card-title">${formatDatePT(t.date)}</div>
-            <div class="card-sub">Treino</div>
+            <div class="card-sub">Treino${t.criadoPor?` · criado por <b>${escapeHtml(t.criadoPor)}</b>`:''}</div>
             <div class="card-meta"><span class="tag count-tag">${presentCount}/${userData.players.length} presentes</span>${Object.keys(t.obs||{}).length?`<span class="tag">📝 ${Object.keys(t.obs).length}</span>`:''}</div>
           </div>
           <button class="icon-btn del" data-action="del" data-id="${t.id}">
@@ -2759,6 +2762,9 @@ function renderPresencas(subhead, wrap, fab){
     wrap.querySelectorAll('[data-action="del"]').forEach(el=>{
       el.onclick = async (e)=>{
         e.stopPropagation();
+        const tr = userData.trainings.find(t=>t.id===el.dataset.id);
+        const nPres = tr ? Object.values(tr.attendance||{}).filter(Boolean).length : 0;
+        if(!await confirmBox('Apagar treino?', `Apagar o treino de <b>${tr?formatDatePT(tr.date):''}</b>?${nPres?`<br>Tem ${nPres} presenças marcadas.`:''}<br><br>Não é possível desfazer.`, 'Sim, apagar', true)) return;
         userData.trainings = userData.trainings.filter(t=>t.id!==el.dataset.id);
         render();
         try{ await saveUserData(); showToast('Sessão eliminada'); }catch(err){ showToast('Falha ao guardar', true); }
@@ -3151,7 +3157,7 @@ function openNewTrainingSheet(){
     if(!date) return;
     const attendance = {};
     userData.players.forEach(p=> attendance[p.id] = false);
-    const t = {id:uid(), date, attendance};
+    const t = {id:uid(), date, attendance, criadoPor: (session && session.username) || ''};
     userData.trainings.push(t);
     try{ await saveUserData(); }catch(e){}
     render();
@@ -3517,6 +3523,8 @@ function renderJogos(subhead, wrap, fab){
     wrap.querySelectorAll('[data-action="del"]').forEach(el=>{
       el.onclick = async (e)=>{
         e.stopPropagation();
+        const jg = userData.games.find(g=>g.id===el.dataset.id);
+        if(!await confirmBox('Apagar jogo?', `Apagar o jogo${jg?` <b>${escapeHtml(scoreLine(jg))}</b>`:''}?<br><br>Não é possível desfazer.`, 'Sim, apagar', true)) return;
         userData.games = userData.games.filter(g=>g.id!==el.dataset.id);
         render();
         try{ await saveUserData(); showToast('Jogo eliminado'); }catch(err){ showToast('Falha ao guardar', true); }
