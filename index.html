@@ -1182,10 +1182,51 @@ function wrapAll(ctx, text, maxW){
   if(cur) out.push(cur);
   return out;
 }
-function drawComunicadoPoster(canvas, c, crest){
+/* ---- faixa de patrocinadores no fundo dos cartazes (os logos do escalão, em Definições › Patrocínios) ---- */
+let _sponsCache = {key:'', imgs:[]};
+async function loadSponsorImgs(){
+  const list = sponsorsList();
+  const key = list.map(x=>(x.id||'')+':'+String(x.src||'').length+':'+(x.fit||'')+(x.bg||'')).join('|');
+  if(key === _sponsCache.key) return _sponsCache.imgs;
+  const got = await Promise.all(list.map(x=> new Promise(res=>{
+    const img = new Image(); const t = setTimeout(()=>res(null), 3000);
+    img.onload = ()=>{ clearTimeout(t); res({img, x}); };
+    img.onerror = ()=>{ clearTimeout(t); res(null); };
+    img.src = x.src;
+  })));
+  _sponsCache = {key, imgs: got.filter(Boolean)};
+  return _sponsCache.imgs;
+}
+function sponsGeo(spons){
+  if(!spons || !spons.length) return {E:0};
+  const n = spons.length, perRow = n <= 4 ? n : Math.ceil(n/2), rows = Math.ceil(n/perRow), GAP = 18, AW = 936;
+  const w = Math.min(260, Math.floor((AW - GAP*(perRow-1)) / perRow)), h = Math.round(w / 2.16);
+  return {E: 96 + rows*h + (rows-1)*GAP + 40, n, perRow, rows, GAP, w, h};
+}
+function drawSponsorsStrip(ctx, W, baseH, spons){
+  const g = sponsGeo(spons); if(!g.E) return;
+  ctx.fillStyle = 'rgba(244,251,255,0.14)'; ctx.fillRect(72, baseH + 8, W - 144, 2);
+  ctx.fillStyle = '#5cc0e0'; ctx.font = `bold 24px ${POSTER_FONT}`; ctx.textAlign = 'center';
+  ctx.fillText('PATROCINADORES', W/2, baseH + 56); ctx.textAlign = 'left';
+  spons.forEach((s,i)=>{
+    const r = Math.floor(i / g.perRow), c = i % g.perRow;
+    const inRow = Math.min(g.perRow, g.n - r*g.perRow), rowW = inRow*g.w + (inRow-1)*g.GAP;
+    const x0 = (W - rowW)/2 + c*(g.w + g.GAP), y0 = baseH + 80 + r*(g.h + g.GAP);
+    ctx.save(); rrect(ctx, x0, y0, g.w, g.h, 14); ctx.clip();
+    ctx.fillStyle = s.x.bg || (s.x.fit === 'contain' ? '#ffffff' : '#0a1f2b'); ctx.fillRect(x0, y0, g.w, g.h);
+    const iw = s.img.naturalWidth || s.img.width, ih = s.img.naturalHeight || s.img.height;
+    const k = s.x.fit === 'contain' ? Math.min(g.w/iw, g.h/ih) : Math.max(g.w/iw, g.h/ih);
+    ctx.drawImage(s.img, x0 + (g.w - iw*k)/2, y0 + (g.h - ih*k)/2, iw*k, ih*k);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 2; rrect(ctx, x0, y0, g.w, g.h, 14); ctx.stroke();
+  });
+}
+
+function drawComunicadoPoster(canvas, c, crest, spons){
+  canvas.height = POSTER_H + sponsGeo(spons).E;
   const ctx = canvas.getContext('2d');
   if(!ctx) return {overflow:false};
-  const W = POSTER_W, H = POSTER_H, M = 72;
+  const W = POSTER_W, H = canvas.height, M = 72;
   const GOLD = '#ffd400', BLUE = '#5cc0e0', WHITE = '#f4fbff';
   ctx.clearRect(0, 0, W, H);
   const bg = ctx.createLinearGradient(0, 0, W, H);
@@ -1294,12 +1335,13 @@ function drawComunicadoPoster(canvas, c, crest){
   ctx.font = `italic bold 62px ${POSTER_FONT}`;
   ctx.fillText('Força UDB!', W/2, 1306);
   ctx.textAlign = 'left';
+  drawSponsorsStrip(ctx, W, POSTER_H, spons);
   return {overflow};
 }
 async function comPosterCanvas(c){
   const canvas = document.createElement('canvas');
   canvas.width = POSTER_W; canvas.height = POSTER_H;
-  drawComunicadoPoster(canvas, c, await loadCrest());
+  drawComunicadoPoster(canvas, c, await loadCrest(), await loadSponsorImgs());
   return canvas;
 }
 
@@ -1379,9 +1421,9 @@ function openComunicadoEditor(id){
   const redraw = async ()=>{
     const cv = document.getElementById('coCanvas'); if(!cv) return;
     read();
-    const crest = await loadCrest();
+    const crest = await loadCrest(), spons = await loadSponsorImgs();
     if(document.getElementById('coCanvas') !== cv) return;
-    const r = drawComunicadoPoster(cv, c, crest);
+    const r = drawComunicadoPoster(cv, c, crest, spons);
     document.getElementById('coWarn').style.display = r.overflow ? '' : 'none';
   };
   ['coTitle','coDate','coBody','coSign'].forEach(i=>{
@@ -1564,10 +1606,11 @@ function planBlock(it){
   if(it.place){ y += 50; rows.push({k:'place', t:it.place, y}); }
   return {g, rows, h: y + 30};
 }
-function drawPlanoPoster(canvas, pl, crest){
+function drawPlanoPoster(canvas, pl, crest, spons){
+  canvas.height = POSTER_H + sponsGeo(spons).E;
   const ctx = canvas.getContext('2d');
   if(!ctx) return;
-  const W = POSTER_W, H = POSTER_H, M = 72, GOLD = '#ffd400', BLUE = '#5cc0e0', WHITE = '#f4fbff';
+  const W = POSTER_W, H = canvas.height, M = 72, GOLD = '#ffd400', BLUE = '#5cc0e0', WHITE = '#f4fbff';
   drawPosterBase(ctx, W, H, crest);
   ctx.fillStyle = GOLD;
   fitFont(ctx, 'PLANO SEMANAL', 'italic bold', W - 2*M, 100, 60);
@@ -1602,10 +1645,11 @@ function drawPlanoPoster(canvas, pl, crest){
     y += b.h * s + GAP * s;
   });
   posterFooter(ctx, W, 1306);
+  drawSponsorsStrip(ctx, W, POSTER_H, spons);
 }
 async function planPosterCanvas(pl){
   const canvas = document.createElement('canvas'); canvas.width = POSTER_W; canvas.height = POSTER_H;
-  drawPlanoPoster(canvas, pl, await loadCrest());
+  drawPlanoPoster(canvas, pl, await loadCrest(), await loadSponsorImgs());
   return canvas;
 }
 function planFileName(pl){
@@ -1754,9 +1798,9 @@ function openPlanoEditor(id){
   const plRedraw = async ()=>{
     const cv = document.getElementById('plCanvas'); if(!cv) return;
     sync();
-    const crest = await loadCrest();
+    const crest = await loadCrest(), spons = await loadSponsorImgs();
     if(document.getElementById('plCanvas') !== cv) return;
-    drawPlanoPoster(cv, pl, crest);
+    drawPlanoPoster(cv, pl, crest, spons);
   };
   const plSchedule = ()=>{ clearTimeout(plT); plT = setTimeout(plRedraw, 250); };
   sheetContent.oninput = sheetContent.onchange = plSchedule;
@@ -1918,10 +1962,11 @@ function pjBodyLines(text){
 }
 
 const PJ_W = 1080, PJ_H = 1920;
-function drawPJPoster(canvas, pl, crest){
+function drawPJPoster(canvas, pl, crest, spons){
+  canvas.height = PJ_H + sponsGeo(spons).E;
   const ctx = canvas.getContext('2d');
   if(!ctx) return {overflow:false};
-  const W = PJ_W, H = PJ_H, M = 72, GOLD = '#ffd400', BLUE = '#5cc0e0', WHITE = '#f4fbff', NAVY = '#06141d';
+  const W = PJ_W, H = canvas.height, M = 72, GOLD = '#ffd400', BLUE = '#5cc0e0', WHITE = '#f4fbff', NAVY = '#06141d';
   drawPosterBase(ctx, W, H, crest);
   ctx.fillStyle = GOLD;
   fitFont(ctx, 'PLANO DE JOGO', 'italic bold', W - 2*M, 104, 60);
@@ -2028,11 +2073,12 @@ function drawPJPoster(canvas, pl, crest){
     });
   }
   posterFooter(ctx, W, 1866);
+  drawSponsorsStrip(ctx, W, PJ_H, spons);
   return {overflow};
 }
 async function pjPosterCanvas(pl){
   const canvas = document.createElement('canvas'); canvas.width = PJ_W; canvas.height = PJ_H;
-  drawPJPoster(canvas, pl, await loadCrest());
+  drawPJPoster(canvas, pl, await loadCrest(), await loadSponsorImgs());
   return canvas;
 }
 function pjFileName(pl){
@@ -2204,9 +2250,9 @@ function openPJEditor(id){
   const pjRedraw = async ()=>{
     const cv = document.getElementById('pjCanvas'); if(!cv) return;
     read();
-    const crest = await loadCrest();
+    const crest = await loadCrest(), spons = await loadSponsorImgs();
     if(document.getElementById('pjCanvas') !== cv) return;
-    const r = drawPJPoster(cv, pl, crest);
+    const r = drawPJPoster(cv, pl, crest, spons);
     document.getElementById('pjWarn').style.display = r.overflow ? '' : 'none';
   };
   const pjSchedule = ()=>{ clearTimeout(pjT); pjT = setTimeout(pjRedraw, 250); };
