@@ -1,7 +1,7 @@
 {
-  "name": "UDB Beiriz — Gestão de Equipas",
-  "short_name": "UDB Gestão",
-  "description": "Plantel, treinos, jogos e mensalidades da União Desportiva Beiriz",
+  "name": "TeamHub — Gestão de Equipas",
+  "short_name": "TeamHub",
+  "description": "Plantel, treinos, jogos e pagamentos da equipa técnica e diretiva",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
