@@ -727,8 +727,7 @@ async function performLogin(username, password, remember){
         if(!r.users || r.users.length === 0){
           isAdminSession = true; adminUsers = []; ok = true;
           document.getElementById('adminSwitchWrap').style.display = 'block';
-          currentUser = null; resetData(); applyClube();
-          showScreen('screenApp'); openCriarClubeSheet(true);
+          await enterAdminMode(); openCriarClubeSheet(true);
         }else{
           isAdminSession = true; adminUsers = r.users;
           await enterAdminMode(); ok = true;
@@ -807,7 +806,7 @@ document.getElementById('btnRegister').onclick = async ()=>{
    =================================================================== */
 function fillAdminSelect(selected){
   const sel = document.getElementById('adminUserSelect');
-  sel.innerHTML = adminUsers.map(a=>`<option value="${escapeHtml(a.username)}" ${a.username===selected?'selected':''}>${escapeHtml(a.username)} — ${escapeHtml(a.escalao)}${a.owner ? ' (acesso de ' + escapeHtml(a.owner) + ')' : ''}</option>`).join('');
+  sel.innerHTML = `<option value="" ${!selected?'selected':''}>— Escolha um clube —</option>` + adminUsers.map(a=>`<option value="${escapeHtml(a.username)}" ${a.username===selected?'selected':''}>${escapeHtml(a.username)} — ${escapeHtml(a.escalao)}${a.owner ? ' (acesso de ' + escapeHtml(a.owner) + ')' : ''}</option>`).join('');
 }
 
 function openCriarClubeSheet(primeiro){
@@ -835,29 +834,41 @@ function openCriarClubeSheet(primeiro){
     closeSheet();
     adminUsers.push(r.user);
     showToast(r.emailSent ? 'Clube criado. Acesso enviado para ' + r.user.email : 'Clube criado, mas o email não seguiu: envie os dados manualmente', !r.emailSent);
-    if(primeiro){ await enterAdminMode(); }
-    else{
-      fillAdminSelect(r.user.username);
-      const sel = document.getElementById('adminUserSelect'); sel.value = r.user.username; sel.onchange();
-    }
+    if(primeiro) await enterAdminMode();
+    fillAdminSelect(r.user.username);
+    const sel = document.getElementById('adminUserSelect'); sel.value = r.user.username; sel.onchange();
   };
 }
 document.getElementById('adminNovoClube').onclick = ()=> openCriarClubeSheet(false);
 
+/* administrador do TeamHub: começa sem nenhum clube aberto (logo TeamHub) e escolhe qual ver */
 async function enterAdminMode(){
-  fillAdminSelect(adminUsers[0].username);
-  currentUser = adminUsers[0];
-  await loadUserData(currentUser.username);
-  enterApp();
+  fillAdminSelect('');
+  currentUser = null; resetData(); applyClube();
+  document.getElementById('adminSwitchWrap').style.display = 'block';
+  currentTab = 'inicio';
+  showScreen('screenApp');
+  render();
   document.getElementById('adminUserSelect').onchange = async function(){
     const chosen = adminUsers.find(a=>a.username === this.value);
-    if(!chosen) return;
+    if(!chosen){ currentUser = null; resetData(); currentTab = 'inicio'; applyClube(); render(); return; }
+    currentTab = 'inicio';
     currentUser = chosen;
     showToast('A carregar dados de ' + chosen.username + '...');
     try{ await loadUserData(chosen.username); }catch(e){ showToast('Falha ao carregar os dados', true); return; }
     updateHeaderTitle();
     render();
+    toTop();
   };
+}
+
+function renderAdminVazio(wrap){
+  wrap.innerHTML = `<div class="home-blank" style="display:block;text-align:center;padding:28px 10px;">
+    <img class="home-logo" src="${TEAMHUB_LOGO}" alt="TeamHub" style="max-width:150px;margin:0 auto 14px;">
+    <div class="card-title" style="font-size:20px;">TeamHub</div>
+    <div class="card-sub" style="margin:8px 0 18px;">${adminUsers.length ? 'Escolha um clube na lista acima para ver os dados, ou crie um novo.' : 'Ainda não há clubes. Crie o primeiro.'}</div>
+    <button class="btn btn-primary" id="adVazioNovo" style="max-width:280px;margin:0 auto;">➕ Criar clube</button></div>`;
+  document.getElementById('adVazioNovo').onclick = ()=> openCriarClubeSheet(false);
 }
 
 function enterApp(){
@@ -1096,6 +1107,7 @@ function render(){
   const wrap = document.getElementById('listWrap');
   const fab = document.getElementById('fabAdd');
   subhead.innerHTML = ''; fab.style.display = 'flex';
+  if(isAdminSession && !currentUser){ fab.style.display = 'none'; const sb = document.getElementById('sectionBar'); if(sb) sb.innerHTML = ''; renderAdminVazio(wrap); return; }
   paintSectionBar();
 
   if(currentTab==='inicio'){ fab.style.display = 'none'; renderInicio(wrap); }
